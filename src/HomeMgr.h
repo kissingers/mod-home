@@ -28,6 +28,9 @@ public:
     uint32 GetHomePhaseMask(uint32 ownerAccountId) const { return _config.phaseBase + ownerAccountId; }
     bool IsHomePhaseMask(uint32 phaseMask) const { return phaseMask >= _config.phaseBase && phaseMask != PHASEMASK_ANYWHERE; }
     bool IsHomeArea(uint32 mapId, uint32 areaId) const { return mapId == _config.mapId && areaId == _config.areaId; }
+    bool IsHomePosition(uint32 mapId, float x, float y, float z) const;
+    bool IsActiveCompanion(ObjectGuid creatureGuid) const;
+    bool IsActiveSceneCreature(ObjectGuid creatureGuid) const;
 
     // 账号数据与持久化
     Home::HomeAccountData& GetOrLoadAccount(uint32 accountId);
@@ -77,7 +80,7 @@ public:
     bool ApplyThemeBundle(Player* player, uint8 bundleId, bool usePaidToken);
 
     // 伴侣宠物、牧场与坐骑展示
-    void SpawnCompanionPet(Player* player, Home::HomeAccountData const& acc);
+    void SpawnCompanionPet(Player* player, Home::HomeAccountData const& acc, Home::HomePos const* overridePos = nullptr);
     void DespawnCompanionPet(Player* player);
     bool SetCompanionEntry(Player* player, uint32 entry, std::string const& name);
     bool FeedCompanionPet(Player* player);

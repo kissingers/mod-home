@@ -682,6 +682,15 @@ void HomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
     if (!map)
         return;
 
+    auto existingIt = _activeScenes.find(ownerAccountId);
+    if (existingIt != _activeScenes.end() &&
+        (!existingIt->second.spawnedGos.empty() || !existingIt->second.spawnedCreatures.empty()))
+    {
+        std::unordered_set<ObjectGuid> savedVisitors = existingIt->second.visitors;
+        DespawnHomeScene(ownerAccountId, map);
+        _activeScenes[ownerAccountId].visitors = std::move(savedVisitors);
+    }
+
     HomeAccountData& acc = GetOrLoadAccount(ownerAccountId);
     ActiveHomeScene& scene = _activeScenes[ownerAccountId];
     scene.ownerAccountId = ownerAccountId;
@@ -901,18 +910,19 @@ void HomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
     }
 }
 
-void HomeMgr::DespawnHomeScene(uint32 ownerAccountId, Map* map)
+void HomeMgr::DespawnHomeScene(uint32 ownerAccountId, Map* /*map*/)
 {
     auto it = _activeScenes.find(ownerAccountId);
     if (it == _activeScenes.end())
         return;
 
+    Map* homeMap = sMapMgr->FindBaseMap(_config.mapId);
     ActiveHomeScene& scene = it->second;
-    if (map)
+    if (homeMap)
     {
         for (ObjectGuid const& g : scene.spawnedGos)
         {
-            if (GameObject* go = map->GetGameObject(g))
+            if (GameObject* go = homeMap->GetGameObject(g))
             {
                 go->SetRespawnTime(0);
                 go->Delete();
@@ -920,7 +930,7 @@ void HomeMgr::DespawnHomeScene(uint32 ownerAccountId, Map* map)
         }
         for (ObjectGuid const& g : scene.spawnedCreatures)
         {
-            if (Creature* cr = map->GetCreature(g))
+            if (Creature* cr = homeMap->GetCreature(g))
                 cr->DespawnOrUnsummon();
         }
     }
@@ -1053,8 +1063,33 @@ void HomeMgr::HandlePlayerLeaveHome(Player* player, bool isLogout)
     {
         scIt->second.visitors.erase(pGuid);
         if (scIt->second.visitors.empty())
-            DespawnHomeScene(ownerId, player->FindMap());
+            DespawnHomeScene(ownerId, sMapMgr->FindBaseMap(_config.mapId));
     }
+}
+
+bool HomeMgr::IsHomePosition(uint32 mapId, float x, float y, float z) const
+{
+    if (mapId != _config.mapId)
+        return false;
+    Map* homeMap = sMapMgr->FindBaseMap(mapId);
+    return homeMap && homeMap->GetAreaId(PHASEMASK_NORMAL, x, y, z) == _config.areaId;
+}
+
+bool HomeMgr::IsActiveCompanion(ObjectGuid creatureGuid) const
+{
+    for (auto const& [_, petGuid] : _companionGuids)
+        if (petGuid == creatureGuid)
+            return true;
+    return false;
+}
+
+bool HomeMgr::IsActiveSceneCreature(ObjectGuid creatureGuid) const
+{
+    for (auto const& [_, scene] : _activeScenes)
+        for (ObjectGuid const& g : scene.spawnedCreatures)
+            if (g == creatureGuid)
+                return true;
+    return false;
 }
 
 uint32 HomeMgr::GetPlayerActiveOwner(ObjectGuid playerGuid) const
@@ -1149,12 +1184,21 @@ bool HomeMgr::TeleportToHome(Player* player, uint32 targetOwnerAccountId, bool t
         ClearVisitingOwner(player->GetGUID());
 
     HomePos dest = GetAnchorPos(toSubIsland ? "sub" : "main");
+    bool sameOwnerInHome = (GetPlayerActiveOwner(player->GetGUID()) == targetOwnerAccountId &&
+                            IsHomeArea(player->GetMapId(), player->GetAreaId()));
+    if (sameOwnerInHome)
+        DespawnCompanionPet(player);
+
     if (!player->TeleportTo(dest.mapId, dest.x, dest.y, dest.z, dest.o))
         return false;
 
     // 若玩家已在同一片海岛区域（不会触发 OnPlayerUpdateArea），直接确保场景刷新
     if (IsHomeArea(player->GetMapId(), player->GetAreaId()))
+    {
         HandlePlayerEnterHome(player);
+        if (sameOwnerInHome && targetOwnerAccountId == ownAccountId && acc.unlocked)
+            SpawnCompanionPet(player, acc, &dest);
+    }
 
     return true;
 }
@@ -1583,19 +1627,27 @@ bool HomeMgr::ApplyThemeBundle(Player* player, uint8 bundleId, bool usePaidToken
     return true;
 }
 
-void HomeMgr::SpawnCompanionPet(Player* player, HomeAccountData const& acc)
+void HomeMgr::SpawnCompanionPet(Player* player, HomeAccountData const& acc, HomePos const* overridePos)
 {
     if (!player || acc.companionEntry == 0)
         return;
 
     DespawnCompanionPet(player);
 
-    uint32 phaseMask = GetHomePhaseMask(acc.accountId);
-    float px = player->GetPositionX() + 2.0f;
-    float py = player->GetPositionY();
-    float pz = player->GetPositionZ();
+    Map* homeMap = sMapMgr->FindBaseMap(_config.mapId);
+    if (!homeMap)
+        homeMap = player->GetMap();
+    if (!homeMap)
+        return;
 
-    if (Creature* pet = SpawnHomeCreature(player->GetMap(), phaseMask, acc.companionEntry, px, py, pz, player->GetOrientation()))
+    uint32 phaseMask = GetHomePhaseMask(acc.accountId);
+    float px = (overridePos ? overridePos->x : player->GetPositionX()) + 2.0f;
+    float py = overridePos ? overridePos->y : player->GetPositionY();
+    float pz = overridePos ? overridePos->z : player->GetPositionZ();
+    float po = overridePos ? overridePos->o : player->GetOrientation();
+    pz = SnapToGround(homeMap, phaseMask, px, py, pz);
+
+    if (Creature* pet = SpawnHomeCreature(homeMap, phaseMask, acc.companionEntry, px, py, pz, po))
     {
         pet->GetMotionMaster()->MoveFollow(player, PET_FOLLOW_DIST, player->GetFollowAngle());
         _companionGuids[player->GetGUID()] = pet->GetGUID();
@@ -1611,8 +1663,8 @@ void HomeMgr::DespawnCompanionPet(Player* player)
     if (it == _companionGuids.end())
         return;
 
-    if (Map* map = player->FindMap())
-        if (Creature* pet = map->GetCreature(it->second))
+    if (Map* homeMap = sMapMgr->FindBaseMap(_config.mapId))
+        if (Creature* pet = homeMap->GetCreature(it->second))
             pet->DespawnOrUnsummon();
 
     _companionGuids.erase(it);

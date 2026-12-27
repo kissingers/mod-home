@@ -399,6 +399,13 @@ public:
             sHomeMgr->HandlePlayerLeaveHome(player, false);
     }
 
+    bool OnPlayerBeforeTeleport(Player* player, uint32 mapid, float x, float y, float z, float /*orientation*/, uint32 /*options*/, Unit* /*target*/) override
+    {
+        if (player && sHomeMgr->GetPlayerActiveOwner(player->GetGUID()) != 0 && !sHomeMgr->IsHomePosition(mapid, x, y, z))
+            sHomeMgr->HandlePlayerLeaveHome(player, false);
+        return true;
+    }
+
     void OnPlayerLogout(Player* player) override
     {
         if (player)
@@ -709,6 +716,35 @@ public:
         CloseGossipMenuFor(player);
         return true;
     }
+
+    struct HomeStewardAI : public ScriptedAI
+    {
+        HomeStewardAI(Creature* c) : ScriptedAI(c) {}
+
+        uint32 _checkTimer = 3000;
+
+        void Reset() override
+        {
+            me->SetReactState(REACT_PASSIVE);
+        }
+
+        void UpdateAI(uint32 diff) override
+        {
+            if (_checkTimer <= diff)
+            {
+                _checkTimer = 3000;
+                if (!sHomeMgr->IsActiveSceneCreature(me->GetGUID()))
+                    me->DespawnOrUnsummon();
+            }
+            else
+                _checkTimer -= diff;
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const override
+    {
+        return new HomeStewardAI(creature);
+    }
 };
 
 class HomePlotScript : public GameObjectScript
@@ -892,12 +928,24 @@ public:
     {
         HomePetAI(Creature* c) : ScriptedAI(c) {}
 
+        uint32 _checkTimer = 2000;
+
         void Reset() override
         {
             me->SetReactState(REACT_PASSIVE);
         }
 
-        void UpdateAI(uint32 /*diff*/) override {}
+        void UpdateAI(uint32 diff) override
+        {
+            if (_checkTimer <= diff)
+            {
+                _checkTimer = 2000;
+                if (!sHomeMgr->IsActiveCompanion(me->GetGUID()))
+                    me->DespawnOrUnsummon();
+            }
+            else
+                _checkTimer -= diff;
+        }
     };
 
     CreatureAI* GetAI(Creature* creature) const override
@@ -929,6 +977,35 @@ public:
 
         sHomeMgr->FeedPastureAnimal(player, idx);
         return true;
+    }
+
+    struct HomePastureAI : public ScriptedAI
+    {
+        HomePastureAI(Creature* c) : ScriptedAI(c) {}
+
+        uint32 _checkTimer = 3000;
+
+        void Reset() override
+        {
+            me->SetReactState(REACT_PASSIVE);
+        }
+
+        void UpdateAI(uint32 diff) override
+        {
+            if (_checkTimer <= diff)
+            {
+                _checkTimer = 3000;
+                if (!sHomeMgr->IsActiveSceneCreature(me->GetGUID()))
+                    me->DespawnOrUnsummon();
+            }
+            else
+                _checkTimer -= diff;
+        }
+    };
+
+    CreatureAI* GetAI(Creature* creature) const override
+    {
+        return new HomePastureAI(creature);
     }
 };
 
