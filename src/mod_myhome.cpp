@@ -1,136 +1,362 @@
-#include "ScriptMgr.h"
-#include "Player.h"
-#include "GameObject.h"
-#include "Creature.h"
-#include "Pet.h"
-#include "WorldSession.h"
-#include "Map.h"
-#include "GridDefines.h"
+#include "MyHomeMgr.h"
+#include "CharacterCache.h"
 #include "Chat.h"
-#include "Config.h"
-#include "DatabaseEnv.h"
-#include "DBCStructure.h"
-#include "DBCStores.h"
-#include "GossipDef.h"
+#include "CommandScript.h"
+#include "Creature.h"
+#include "GameObject.h"
+#include "ObjectAccessor.h"
+#include "Player.h"
 #include "ScriptedCreature.h"
 #include "ScriptedGossip.h"
-#include "ObjectAccessor.h"
-#include <unordered_map>
+#include "ScriptMgr.h"
+#include "WorldSession.h"
+#include <algorithm>
+#include <ctime>
+#include <sstream>
+#include <string>
 #include <vector>
 
-#define HOME_MAP_ID 1 // 替换为实际的地图ID
-#define HOME_ZONE_ID 876 // 替换为实际的家园区域ID
-#define CHICKEN_CREATURE_ENTRY 100001 // 小鸡生物ID
-#define FARM_PLOT_TEMPLATE_START 100002 // 农田地块起始ID
-#define FARM_PLOT_TEMPLATE_END 100011   // 农田地块结束ID (共10个地块)
-#define CROP_STAGE_1_GO_ENTRY 100101 // 刚种植阶段的GO Entry
-#define CROP_STAGE_2_GO_ENTRY 100102 // 浇水过阶段的GO Entry
-#define CROP_STAGE_3_GO_ENTRY 100103 // 成熟阶段的GO Entry
-#define CROP_STAGE_4_GO_ENTRY 100104 // 枯萎阶段的GO Entry
-#define ITEM_HERB 12345 // 草药物品ID
+using namespace MyHome;
+using namespace Acore::ChatCommands;
 
-struct FarmPlotData
+namespace
 {
-    uint32 playerGuid;
-    uint32 plotId; // 农田地块的GUID
-    time_t plantedTime;
-    uint32 growthStage; // 1=刚种植, 2=浇水过的, 3=成熟的, 4=枯萎的
-    uint32 cropGoGuid; // 动态生成的作物GO GUID
-};
+    enum GossipSender : uint32
+    {
+        S_ROOT                  = 1,
+        S_OVERVIEW              = 2,
+        S_FARM                  = 3,
+        S_HOUSE_MENU            = 4,
+        S_BUNDLE_BUY            = 5,
+        S_HOUSE_BUY             = 6,
+        S_FENCE_BUY             = 7,
+        S_DECOR_SLOTS           = 8,
+        S_PET_MENU              = 10,
+        S_PET_PRESET            = 11,
+        S_PET_LEARNED           = 12,
+        S_SHOWCASE_SLOTS        = 13,
+        S_FACILITY              = 14,
+        S_ATMOSPHERE            = 15,
+        S_WEATHER               = 16,
+        S_MUSIC                 = 17,
 
-class MyHomeSystem
+        S_TOKEN_BUY_BUNDLE      = 30,
+        S_TOKEN_BUY_HOUSE       = 31,
+        S_TOKEN_BUY_FENCE       = 32,
+        S_UNLOCK_HOME           = 40,
+
+        S_PLOT_PLANT            = 50,
+        S_PLOT_ACTION           = 51,
+
+        S_PASTURE_FEED          = 60,
+        S_COMPANION_FEED        = 61,
+
+        // 带槽位编号的动态区间
+        S_DECOR_BUY_BASE        = 100, // 100..105 (slot 0..5)
+        S_SHOWCASE_SET_BASE     = 200, // 200..203 (slot 0..3)
+        S_TOKEN_BUY_DECOR_BASE  = 300  // 300..305 (slot 0..5)
+    };
+
+    void ShowStewardRoot(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        uint32 activeOwner = sMyHome->GetPlayerActiveOwner(player->GetGUID());
+        uint32 ownAccId = player->GetSession()->GetAccountId();
+        bool isOwner = (activeOwner == 0 || activeOwner == ownAccId);
+
+        if (!isOwner)
+        {
+            HomeAccountData& ownerAcc = sMyHome->GetOrLoadAccount(activeOwner);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "正在拜访账号 #" + std::to_string(activeOwner) + " 的家园（Lv." + std::to_string(ownerAcc.level) + "）", S_ROOT, 999);
+            AddGossipItemFor(player, GOSSIP_ICON_TAXI, "返回我的南海家园", S_ROOT, 90);
+            AddGossipItemFor(player, GOSSIP_ICON_TAXI, "离开家园并返回炉石绑定点", S_ROOT, 91);
+            SendGossipMenuFor(player, 1, creature->GetGUID());
+            return;
+        }
+
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+        if (!acc.unlocked)
+        {
+            auto const& cfg = sMyHome->GetConfig();
+            AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
+                "激活南海双岛家园（" + std::to_string(cfg.unlockCostGold) + " 金币）",
+                S_UNLOCK_HOME, 0, "确定花费 " + std::to_string(cfg.unlockCostGold) + " 金币激活账号共享的南海双岛家园？", 0, false);
+            if (cfg.paidTokenItemId > 0 && cfg.unlockTokenCost > 0)
+            {
+                AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
+                    "激活南海双岛家园（" + std::to_string(cfg.unlockTokenCost) + "×" + sMyHome->GetTokenItemName() + "）",
+                    S_UNLOCK_HOME, 1, "确定使用代币直接激活南海双岛家园？", 0, false);
+            }
+            AddGossipItemFor(player, GOSSIP_ICON_TAXI, "暂不激活，返回主城", S_ROOT, 91);
+            SendGossipMenuFor(player, 1, creature->GetGUID());
+            return;
+        }
+
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "【家园总览与升级】Lv." + std::to_string(acc.level) + " · 家园币 " + std::to_string(acc.coins), S_ROOT, 1);
+        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "【农田快捷管理】一键浇水 / 一键收获", S_ROOT, 2);
+        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "【房屋与一键套装】主宅 / 围栏 / 摆件", S_ROOT, 3);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "【伙伴宠物与坐骑展厅】切换宠物 / 展示坐骑", S_ROOT, 4);
+        AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, "【便民服务】银行 / 邮箱 / 修理 / 副岛 / 传送石", S_ROOT, 5);
+        AddGossipItemFor(player, GOSSIP_ICON_TALK, "【氛围与社交】天气 / 音乐 / 串门权限 / 每日日常", S_ROOT, 6);
+        AddGossipItemFor(player, GOSSIP_ICON_TAXI, "离开家园（返回炉石绑定点）", S_ROOT, 91);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowOverviewMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        uint8 plots = GetPlotCountForLevel(acc.level);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT,
+            "当前等级 Lv." + std::to_string(acc.level) + " | 农田 " + std::to_string(plots) + " 块 | 家园币 " + std::to_string(acc.coins),
+            S_OVERVIEW, 0);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT,
+            "好友串门：" + std::string(acc.allowVisit ? "已开放" : "已关闭") + " | 宠物好感度：" + std::to_string(acc.companionIntimacy),
+            S_OVERVIEW, 0);
+
+        if (acc.level < MAX_HOME_LEVEL)
+        {
+            uint8 nextLv = acc.level + 1;
+            for (auto const& u : GetLevelUpgrades())
+            {
+                if (u.targetLevel == nextLv)
+                {
+                    std::string label = "升级到 Lv." + std::to_string(nextLv) + "（" + std::to_string(u.goldCost) + "金+" + std::to_string(u.coinCost) + "币）";
+                    AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, label, S_OVERVIEW, 1,
+                        std::string("升级奖励：") + u.unlockDesc + "\n确定升级吗？", 0, false);
+                    break;
+                }
+            }
+        }
+        else
+        {
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "你的家园已满级（Lv.5 海岛之主）", S_OVERVIEW, 0);
+        }
+
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回主菜单", S_ROOT, 0);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowFarmMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "一键浇水所有未浇水农田", S_FARM, 1);
+        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "一键收获所有已成熟农田", S_FARM, 2);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "提示：直接点击空田地即可选择作物播种", S_FARM, 0);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回主菜单", S_ROOT, 0);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowHouseMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, "★ 一键换房屋主题套装（含主宅+围栏+全套摆件）", S_HOUSE_MENU, 1);
+        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "更换主宅建筑式样（8款可选）", S_HOUSE_MENU, 2);
+        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "更换院落围栏式样（4款可选）", S_HOUSE_MENU, 3);
+        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "装扮院落摆件槽位（6个位置）", S_HOUSE_MENU, 4);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回主菜单", S_ROOT, 0);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowBundleMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        bool hasToken = sMyHome->GetConfig().paidTokenItemId > 0;
+
+        for (auto const& b : GetThemeBundles())
+        {
+            bool owned = sMyHome->HasUnlock(acc, UNLOCK_CAT_BUNDLE, b.id);
+            if (owned)
+            {
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1,
+                    std::string("[已拥有] 一键切换：") + b.name, S_BUNDLE_BUY, b.id);
+            }
+            else
+            {
+                AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
+                    std::string("购买并切换：") + b.name + "（" + std::to_string(b.goldCost) + "金+" + std::to_string(b.coinCost) + "币）",
+                    S_BUNDLE_BUY, b.id, std::string(b.desc) + "\n确定购买并一键应用吗？", 0, false);
+                if (hasToken && b.tokenCost > 0)
+                {
+                    AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
+                        std::string("  └ 代币直购：") + b.name + "（" + std::to_string(b.tokenCost) + "×" + sMyHome->GetTokenItemName() + "）",
+                        S_TOKEN_BUY_BUNDLE, b.id, std::string(b.desc) + "\n确定使用代币一键解锁并应用？", 0, false);
+                }
+            }
+        }
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回房屋菜单", S_ROOT, 3);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowStyleList(Player* player, Creature* creature, UnlockCategory cat, uint8 slotIdx = 0)
+    {
+        ClearGossipMenuFor(player);
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        bool hasToken = sMyHome->GetConfig().paidTokenItemId > 0;
+
+        std::vector<StyleDef> const* list = nullptr;
+        uint32 senderNormal = S_HOUSE_BUY;
+        uint32 senderToken = S_TOKEN_BUY_HOUSE;
+
+        if (cat == UNLOCK_CAT_HOUSE)
+        {
+            list = &GetHouseStyles();
+            senderNormal = S_HOUSE_BUY;
+            senderToken = S_TOKEN_BUY_HOUSE;
+        }
+        else if (cat == UNLOCK_CAT_FENCE)
+        {
+            list = &GetFenceStyles();
+            senderNormal = S_FENCE_BUY;
+            senderToken = S_TOKEN_BUY_FENCE;
+        }
+        else
+        {
+            list = &GetDecorStyles();
+            senderNormal = S_DECOR_BUY_BASE + slotIdx;
+            senderToken = S_TOKEN_BUY_DECOR_BASE + slotIdx;
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "清空此摆件槽位", senderNormal, 0);
+        }
+
+        for (auto const& s : *list)
+        {
+            bool owned = sMyHome->HasUnlock(acc, cat, s.id);
+            if (owned)
+            {
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, std::string("[已拥有] ") + s.name, senderNormal, s.id);
+            }
+            else
+            {
+                AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
+                    std::string("解锁并应用：") + s.name + "（" + std::to_string(s.goldCost) + "金+" + std::to_string(s.coinCost) + "币）",
+                    senderNormal, s.id, std::string("确定解锁【") + s.name + "】并立即应用吗？", 0, false);
+                if (hasToken && s.tokenCost > 0)
+                {
+                    AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
+                        std::string("  └ 代币直购：") + s.name + "（" + std::to_string(s.tokenCost) + "×" + sMyHome->GetTokenItemName() + "）",
+                        senderToken, s.id, std::string("确定使用代币解锁【") + s.name + "】？", 0, false);
+                }
+            }
+        }
+
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回房屋菜单", S_ROOT, 3);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowDecorSlotsMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        for (uint8 i = 0; i < MAX_DECOR_SLOTS; ++i)
+        {
+            std::string cur = "空";
+            if (acc.decorSlots[i] > 0)
+                if (StyleDef const* s = FindStyle(UNLOCK_CAT_DECOR, acc.decorSlots[i]))
+                    cur = s->name;
+            AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "槽位 " + std::to_string(i + 1) + "：" + cur, S_DECOR_SLOTS, i);
+        }
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回房屋菜单", S_ROOT, 3);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowPetMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "喂食当前伴侣宠物（每日好感度+10 & 家园祝福）", S_PET_MENU, 1);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "切换特色伴侣宠物（小鸡/寄居蟹/鹦鹉/橘猫）", S_PET_MENU, 2);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "从已学会的小宠物中选择跟随", S_PET_MENU, 3);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "设置院落坐骑展厅（展示你已拥有的坐骑）", S_PET_MENU, 4);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回主菜单", S_ROOT, 0);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowShowcaseSlotsMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        uint8 maxSlots = GetShowcaseCountForLevel(acc.level);
+        for (uint8 i = 0; i < MAX_SHOWCASE_SLOTS; ++i)
+        {
+            if (i < maxSlots)
+            {
+                std::string status = acc.showcaseEntries[i] ? ("生物ID#" + std::to_string(acc.showcaseEntries[i])) : "空位";
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "展示位 " + std::to_string(i + 1) + "：" + status, S_SHOWCASE_SLOTS, i);
+            }
+            else
+            {
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, "展示位 " + std::to_string(i + 1) + "（需家园 Lv." + std::to_string(i + 1) + " 解锁）", S_SHOWCASE_SLOTS, 99);
+            }
+        }
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回宠物菜单", S_ROOT, 4);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowFacilityMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, "打开个人银行", S_FACILITY, 1);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "打开随身邮箱", S_FACILITY, 2);
+        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "一键全身修理装备", S_FACILITY, 3);
+        AddGossipItemFor(player, GOSSIP_ICON_TAXI, "前往副岛（赶海 & 私家渔场）", S_FACILITY, 4);
+        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "免费领取【南海家园传送石】", S_FACILITY, 5);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回主菜单", S_ROOT, 0);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+
+    void ShowAtmosphereMenu(Player* player, Creature* creature)
+    {
+        ClearGossipMenuFor(player);
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "切换海岛天气", S_ATMOSPHERE, 1);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "切换背景音乐", S_ATMOSPHERE, 2);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT,
+            std::string("切换好友串门权限（当前：") + (acc.allowVisit ? "允许" : "禁止") + "）",
+            S_ATMOSPHERE, 3);
+        AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
+            std::string("领取今日家园日常奖励（收获≥1 & 喂宠1次）") + (acc.dailyTaskClaimed ? " [已领]" : ""),
+            S_ATMOSPHERE, 4);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回主菜单", S_ROOT, 0);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+    }
+}
+
+class MyHomeWorldScript : public WorldScript
 {
 public:
-    static MyHomeSystem* instance()
-    {
-        static MyHomeSystem instance;
-        return &instance;
-    }
+    MyHomeWorldScript() : WorldScript("MyHomeWorldScript") {}
 
-    uint32 GetPlayerHomePhaseId(uint32 accountId)
+    void OnAfterConfigLoad(bool reload) override
     {
-        return accountId; // 直接使用账户ID作为相位ID
-    }
-    
-    // 检查玩家是否在家园地图
-    bool IsInPlayerHomeArea(uint32 zoneId)
-    {
-        return zoneId == HOME_ZONE_ID;
-    }
-
-    void LoadFarmPlotData(uint32 playerGuid)
-    {
-        if (farmPlots.find(playerGuid) != farmPlots.end())
-            return;
-
-        // 使用Query方法替代PQuery
-        std::string query = "SELECT plot_id, planted_time, growth_stage, crop_go_guid FROM mod_myhome_farm_plots WHERE player_guid = " + std::to_string(playerGuid);
-        QueryResult result = CharacterDatabase.Query(query);
-
-        if (result)
+        sMyHome->LoadConfig();
+        if (reload)
         {
-            do
-            {
-                Field* fields = result->Fetch();
-                FarmPlotData data;
-                data.playerGuid = playerGuid;
-                data.plotId = fields[0].Get<uint32>(); // 使用Get<uint32>()替代GetUInt32()
-                data.plantedTime = fields[1].Get<uint64>();
-                data.growthStage = fields[2].Get<uint32>();
-                data.cropGoGuid = fields[3].Get<uint32>();
-
-                farmPlots[playerGuid][data.plotId] = data;
-            } while (result->NextRow());
+            sMyHome->LoadPositionsFromDB();
+            sMyHome->RefreshAllActiveScenes();
         }
     }
 
-    void SaveFarmPlotData(uint32 playerGuid, uint32 plotId)
+    void OnStartup() override
     {
-        auto it = farmPlots.find(playerGuid);
-        if (it == farmPlots.end()) return;
-        
-        auto plotIt = it->second.find(plotId);
-        if (plotIt == it->second.end()) return;
-        
-        FarmPlotData& data = plotIt->second;
-        
-        // 使用直接SQL语句替代预处理语句
-        std::string insert_query = "REPLACE INTO mod_myhome_farm_plots (player_guid, plot_id, planted_time, growth_stage, crop_go_guid) VALUES (" +
-                                   std::to_string(data.playerGuid) + ", " +
-                                   std::to_string(data.plotId) + ", " +
-                                   std::to_string((uint64)data.plantedTime) + ", " +
-                                   std::to_string(data.growthStage) + ", " +
-                                   std::to_string(data.cropGoGuid) + ")";
-        CharacterDatabase.Execute(insert_query);
+        sMyHome->EnsureTables();
+        sMyHome->LoadPositionsFromDB();
     }
-
-    void DeleteFarmPlotData(uint32 playerGuid, uint32 plotId)
-    {
-        // 使用直接SQL语句替代预处理语句
-        std::string delete_query = "DELETE FROM mod_myhome_farm_plots WHERE player_guid = " + std::to_string(playerGuid) + 
-                                   " AND plot_id = " + std::to_string(plotId);
-        CharacterDatabase.Execute(delete_query);
-        
-        auto it = farmPlots.find(playerGuid);
-        if (it != farmPlots.end())
-            it->second.erase(plotId);
-    }
-
-    std::unordered_map<uint32, std::unordered_map<uint32, FarmPlotData>> farmPlots;
-    std::unordered_map<uint32, Creature*> activeChickens; // playerGuid -> chicken creature
 };
-
-#define sMyHome MyHomeSystem::instance()
 
 class MyHomeGlobalScript : public GlobalScript
 {
 public:
     MyHomeGlobalScript() : GlobalScript("MyHomeGlobalScript") {}
 
-    void OnBeforeWorldObjectSetPhaseMask(WorldObject const* worldObject, uint32 & /*oldPhaseMask*/, uint32 & /*newPhaseMask*/, bool &useCombinedPhases, bool & /*update*/)
+    void OnBeforeWorldObjectSetPhaseMask(WorldObject const* worldObject, uint32& /*oldPhaseMask*/, uint32& newPhaseMask, bool& useCombinedPhases, bool& /*update*/) override
     {
-        if (worldObject->GetZoneId() == HOME_ZONE_ID)
-            useCombinedPhases = false;  // 禁用组合相位，允许独立相位
+        auto const& cfg = sMyHome->GetConfig();
+        // 注意：GameObject::Create 与 Creature::Create 调用 SetPhaseMask 时 AreaId 为 0，
+        // 故此处以 MapId + 家园专用位面号段判定，排除 GM 的 PHASEMASK_ANYWHERE。
+        if (worldObject && worldObject->GetMapId() == cfg.mapId && sMyHome->IsHomePhaseMask(newPhaseMask))
+            useCombinedPhases = false;
+        else
+            useCombinedPhases = true;
     }
 };
 
@@ -139,577 +365,738 @@ class MyHomePlayerScript : public PlayerScript
 public:
     MyHomePlayerScript() : PlayerScript("MyHomePlayerScript") {}
 
-    void OnPlayerUpdateZone(Player* player, uint32 newZone, uint32 /*newArea*/)
+    void OnPlayerLogin(Player* player) override
     {
-        if (!player)
+        if (!player || !sMyHome->GetConfig().enable)
             return;
 
-        // 检查玩家是否进入家园区域
-        if (sMyHome->IsInPlayerHomeArea(newZone))
-        {
-            HandlePlayerEnterHome(player);
-        }
-        else
-        {
-            // 检查玩家是否离开家园区域
-            if (sMyHome->IsInPlayerHomeArea(player->GetZoneId()))
-            {
-                HandlePlayerLeaveHome(player);
-            }
-        }
+        if (sMyHome->IsHomeArea(player->GetMapId(), player->GetAreaId()))
+            sMyHome->HandlePlayerEnterHome(player);
     }
 
-    void OnPlayerLogin(Player* player)
+    void OnPlayerUpdateArea(Player* player, uint32 oldArea, uint32 newArea) override
     {
-        if (!player)
+        if (!player || !sMyHome->GetConfig().enable)
             return;
 
-        // 如果玩家登录时就在家园区域，则立即应用家园逻辑
-        if (sMyHome->IsInPlayerHomeArea(player->GetZoneId()))
-        {
-            HandlePlayerEnterHome(player);
-        }
+        uint32 homeArea = sMyHome->GetConfig().areaId;
+        bool inHomeMap = (player->GetMapId() == sMyHome->GetConfig().mapId);
+
+        if (inHomeMap && newArea == homeArea)
+            sMyHome->HandlePlayerEnterHome(player);
+        else if (oldArea == homeArea || sMyHome->GetPlayerActiveOwner(player->GetGUID()) != 0)
+            sMyHome->HandlePlayerLeaveHome(player, false);
     }
 
-private:
-    void HandlePlayerEnterHome(Player* player)
+    void OnPlayerMapChanged(Player* player) override
     {
-        if (!player)
+        if (!player || !sMyHome->GetConfig().enable)
             return;
 
-        // 直接使用账户ID设置相位
-        uint32 phaseId = sMyHome->GetPlayerHomePhaseId(player->GetSession()->GetAccountId());
-        uint32 phaseMask = 1 << phaseId;
-        player->SetPhaseMask(phaseMask, true);
-
-        // 加载农场数据
-        sMyHome->LoadFarmPlotData(player->GetGUID().GetCounter());
-
-        // 重生已存在的作物
-        RespawnCropsForPlayer(player);
-
-        // 生成小鸡宠物
-        SpawnChickenPet(player);
+        if (sMyHome->IsHomeArea(player->GetMapId(), player->GetAreaId()))
+            sMyHome->HandlePlayerEnterHome(player);
+        else if (sMyHome->GetPlayerActiveOwner(player->GetGUID()) != 0)
+            sMyHome->HandlePlayerLeaveHome(player, false);
     }
 
-    void HandlePlayerLeaveHome(Player* player)
+    void OnPlayerLogout(Player* player) override
     {
-        if (!player)
-            return;
-
-        // 移除小鸡宠物
-        RemoveChickenPet(player);
-    }
-
-    void RespawnCropsForPlayer(Player* player)
-    {
-        if (!player || !player->GetMap())
-            return;
-
-        uint32 playerGuid = player->GetGUID().GetCounter();
-        auto playerPlots = sMyHome->farmPlots.find(playerGuid);
-        if (playerPlots == sMyHome->farmPlots.end())
-            return;
-
-        for (auto& plotPair : playerPlots->second)
-        {
-            FarmPlotData& data = plotPair.second;
-            
-            // 遍历地图上的所有GameObject来找匹配的地块
-            GameObject* plotGo = nullptr;
-            for (auto const& pair : player->GetMap()->GetGameObjectBySpawnIdStore())
-            {
-                if (pair.second && pair.second->GetGUID().GetCounter() == data.plotId)
-                {
-                    plotGo = pair.second;
-                    break;
-                }
-            }
-            
-            if (plotGo)
-            {
-                // 根据生长阶段创建作物
-                uint32 cropEntry = 0;
-                switch(data.growthStage)
-                {
-                    case 1: cropEntry = CROP_STAGE_1_GO_ENTRY; break;
-                    case 2: cropEntry = CROP_STAGE_2_GO_ENTRY; break;
-                    case 3: cropEntry = CROP_STAGE_3_GO_ENTRY; break;
-                    case 4: cropEntry = CROP_STAGE_4_GO_ENTRY; break;
-                    default: continue;
-                }
-
-                float x, y, z, o;
-                plotGo->GetPosition(x, y, z, o);
-                
-                // 创建作物GameObject（设置为不可交互）
-                GameObject* cropGo = player->SummonGameObject(cropEntry, x, y, z + 0.5f, o, 0, 0, 0, 0, 0);
-                if (cropGo)
-                {
-                    // 设置为非交互状态（通过移除互动标志）
-                    cropGo->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
-                    
-                    data.cropGoGuid = cropGo->GetGUID().GetCounter();
-                    sMyHome->SaveFarmPlotData(playerGuid, data.plotId);
-                }
-            }
-        }
-    }
-
-    void SpawnChickenPet(Player* player)
-    {
-        if (!player || !sMyHome->IsInPlayerHomeArea(player->GetZoneId()))
-            return;
-
-        uint32 playerGuid = player->GetGUID().GetCounter();
-        
-        // 移除现有的小鸡宠物
-        RemoveChickenPet(player);
-
-        // 创建小鸡宠物
-        Creature* chicken = player->SummonCreature(CHICKEN_CREATURE_ENTRY,
-                                                  player->GetPositionX() + 2.0f,
-                                                  player->GetPositionY(),
-                                                  player->GetPositionZ(),
-                                                  player->GetOrientation(),
-                                                  TEMPSUMMON_TIMED_DESPAWN_OUT_OF_COMBAT,
-                                                  7200000); // 2小时后消失
-
-        if (chicken)
-        {
-            // 设置为跟随玩家
-            chicken->GetMotionMaster()->MoveFollow(player, PET_FOLLOW_DIST, player->GetFollowAngle());
-            sMyHome->activeChickens[playerGuid] = chicken;
-        }
-    }
-
-    void RemoveChickenPet(Player* player)
-    {
-        if (!player)
-            return;
-
-        uint32 playerGuid = player->GetGUID().GetCounter();
-        auto it = sMyHome->activeChickens.find(playerGuid);
-        if (it != sMyHome->activeChickens.end())
-        {
-            if (Creature* chicken = it->second)
-            {
-                if (chicken->IsAlive())
-                    chicken->DespawnOrUnsummon();
-            }
-            sMyHome->activeChickens.erase(it);
-        }
+        if (player)
+            sMyHome->HandlePlayerLeaveHome(player, true);
     }
 };
 
-class MyHomeFarmingScript : public GameObjectScript
+class MyHomeStewardScript : public CreatureScript
 {
 public:
-    MyHomeFarmingScript() : GameObjectScript("MyHomeFarmingScript") {}
+    MyHomeStewardScript() : CreatureScript("npc_myhome_steward") {}
 
-    bool OnGossipHello(Player* player, GameObject* go)
+    bool OnGossipHello(Player* player, Creature* creature) override
     {
-        if (!player || !go || !sMyHome->IsInPlayerHomeArea(player->GetZoneId()))
+        if (!player || !creature)
+            return false;
+        ShowStewardRoot(player, creature);
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* creature, uint32 sender, uint32 action) override
+    {
+        if (!player || !creature)
             return false;
 
-        // 检查是否为农田地块
-        if (IsFarmPlot(go))
+        ClearGossipMenuFor(player);
+        uint32 ownAccId = player->GetSession()->GetAccountId();
+
+        if (sender == S_ROOT)
         {
-            uint32 playerGuid = player->GetGUID().GetCounter();
-            uint32 plotId = go->GetGUID().GetCounter();
-            
-            auto playerPlots = sMyHome->farmPlots.find(playerGuid);
-            if (playerPlots != sMyHome->farmPlots.end() && 
-                playerPlots->second.find(plotId) != playerPlots->second.end())
+            switch (action)
             {
-                // 已有作物，根据状态显示不同选项
-                FarmPlotData& data = playerPlots->second[plotId];
-                if (data.growthStage == 3) // 成熟
-                {
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, "收获作物", GOSSIP_SENDER_MAIN, 2000 + plotId);
-                }
-                else if (data.growthStage == 1 || data.growthStage == 2) // 刚种植或浇水过
-                {
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, "浇水作物", GOSSIP_SENDER_MAIN, 1002 + plotId);
-                }
-                else if (data.growthStage == 4) // 枯萎
-                {
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, "铲除枯萎作物", GOSSIP_SENDER_MAIN, 3000 + plotId);
-                }
+                case 0:  ShowStewardRoot(player, creature); return true;
+                case 1:  ShowOverviewMenu(player, creature); return true;
+                case 2:  ShowFarmMenu(player, creature); return true;
+                case 3:  ShowHouseMenu(player, creature); return true;
+                case 4:  ShowPetMenu(player, creature); return true;
+                case 5:  ShowFacilityMenu(player, creature); return true;
+                case 6:  ShowAtmosphereMenu(player, creature); return true;
+                case 90: CloseGossipMenuFor(player); sMyHome->TeleportToHome(player, ownAccId, false); return true;
+                case 91: CloseGossipMenuFor(player); sMyHome->LeaveToHomebind(player); return true;
+                default: ShowStewardRoot(player, creature); return true;
             }
-            else
-            {
-                // 无作物，显示种植选项
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, "在此种植作物", GOSSIP_SENDER_MAIN, 1001);
-            }
-            
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "取消", GOSSIP_SENDER_MAIN, 9999);
-            SendGossipMenuFor(player, 1, go->GetGUID());
+        }
+
+        if (sender == S_UNLOCK_HOME)
+        {
+            sMyHome->TryUnlockHome(player, action == 1);
+            CloseGossipMenuFor(player);
             return true;
         }
 
-        return false;
-    }
+        if (sender == S_OVERVIEW)
+        {
+            if (action == 1)
+                sMyHome->TryUpgradeHomeLevel(player);
+            ShowOverviewMenu(player, creature);
+            return true;
+        }
 
-    bool OnGossipSelect(Player* player, GameObject* go, uint32 /*sender*/, uint32 action)
-    {
-        ClearGossipMenuFor(player);
-        
-        uint32 plotId = go->GetGUID().GetCounter();
-        
-        if (action == 1001) // 种植作物
+        if (sender == S_FARM)
         {
-            PlantCrop(player, go, plotId);
+            if (action == 1) sMyHome->WaterAllPlots(player);
+            else if (action == 2) sMyHome->HarvestAllPlots(player);
+            ShowFarmMenu(player, creature);
+            return true;
         }
-        else if (action >= 1002 && action < 2000) // 浇水作物
+
+        if (sender == S_HOUSE_MENU)
         {
-            WaterCrop(player, go, action - 1002);
+            switch (action)
+            {
+                case 1: ShowBundleMenu(player, creature); return true;
+                case 2: ShowStyleList(player, creature, UNLOCK_CAT_HOUSE); return true;
+                case 3: ShowStyleList(player, creature, UNLOCK_CAT_FENCE); return true;
+                case 4: ShowDecorSlotsMenu(player, creature); return true;
+                default: ShowHouseMenu(player, creature); return true;
+            }
         }
-        else if (action >= 2000 && action < 3000) // 收获作物
+
+        if (sender == S_BUNDLE_BUY || sender == S_TOKEN_BUY_BUNDLE)
         {
-            HarvestCrop(player, go, action - 2000);
+            sMyHome->ApplyThemeBundle(player, static_cast<uint8>(action), sender == S_TOKEN_BUY_BUNDLE);
+            CloseGossipMenuFor(player);
+            return true;
         }
-        else if (action >= 3000 && action < 4000) // 铲除枯萎作物
+
+        if (sender == S_HOUSE_BUY || sender == S_TOKEN_BUY_HOUSE)
         {
-            ClearWitheredCrop(player, go, action - 3000);
+            sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_HOUSE, static_cast<uint8>(action), 0, sender == S_TOKEN_BUY_HOUSE);
+            CloseGossipMenuFor(player);
+            return true;
         }
-        else if (action == 9999) // 取消
+
+        if (sender == S_FENCE_BUY || sender == S_TOKEN_BUY_FENCE)
         {
-            // 直接关闭菜单
+            sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_FENCE, static_cast<uint8>(action), 0, sender == S_TOKEN_BUY_FENCE);
+            CloseGossipMenuFor(player);
+            return true;
+        }
+
+        if (sender == S_DECOR_SLOTS)
+        {
+            ShowStyleList(player, creature, UNLOCK_CAT_DECOR, static_cast<uint8>(action));
+            return true;
+        }
+
+        if (sender >= S_DECOR_BUY_BASE && sender < S_DECOR_BUY_BASE + MAX_DECOR_SLOTS)
+        {
+            uint8 slotIdx = static_cast<uint8>(sender - S_DECOR_BUY_BASE);
+            if (action == 0)
+                sMyHome->ClearDecorSlot(player, slotIdx);
+            else
+                sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_DECOR, static_cast<uint8>(action), slotIdx, false);
+            CloseGossipMenuFor(player);
+            return true;
+        }
+
+        if (sender >= S_TOKEN_BUY_DECOR_BASE && sender < S_TOKEN_BUY_DECOR_BASE + MAX_DECOR_SLOTS)
+        {
+            uint8 slotIdx = static_cast<uint8>(sender - S_TOKEN_BUY_DECOR_BASE);
+            sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_DECOR, static_cast<uint8>(action), slotIdx, true);
+            CloseGossipMenuFor(player);
+            return true;
+        }
+
+        if (sender == S_PET_MENU)
+        {
+            if (action == 1)
+            {
+                sMyHome->FeedCompanionPet(player);
+                CloseGossipMenuFor(player);
+                return true;
+            }
+            if (action == 2)
+            {
+                HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+                for (auto const& p : GetCompanionPresets())
+                {
+                    std::string label = p.name;
+                    if (acc.companionIntimacy < p.minIntimacy)
+                        label += "（需好感度 " + std::to_string(p.minIntimacy) + "）";
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, label, S_PET_PRESET, p.entry);
+                }
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回宠物菜单", S_ROOT, 4);
+                SendGossipMenuFor(player, 1, creature->GetGUID());
+                return true;
+            }
+            if (action == 3)
+            {
+                std::vector<std::pair<uint32, std::string>> pets;
+                sMyHome->ScanPlayerCompanions(player, pets);
+                if (pets.empty())
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, "暂未检测到已学小宠物", S_ROOT, 4);
+                else
+                {
+                    size_t limit = std::min<size_t>(pets.size(), 25);
+                    for (size_t i = 0; i < limit; ++i)
+                        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, pets[i].second.empty() ? ("小宠物#" + std::to_string(pets[i].first)) : pets[i].second, S_PET_LEARNED, pets[i].first);
+                }
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回宠物菜单", S_ROOT, 4);
+                SendGossipMenuFor(player, 1, creature->GetGUID());
+                return true;
+            }
+            if (action == 4)
+            {
+                ShowShowcaseSlotsMenu(player, creature);
+                return true;
+            }
+        }
+
+        if (sender == S_PET_PRESET)
+        {
+            HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+            for (auto const& p : GetCompanionPresets())
+            {
+                if (p.entry == action)
+                {
+                    if (acc.companionIntimacy < p.minIntimacy)
+                        sMyHome->SendMsg(player, "好感度不足，每日喂食宠物可提升好感度！");
+                    else
+                        sMyHome->SetCompanionEntry(player, p.entry, p.name);
+                    break;
+                }
+            }
+            CloseGossipMenuFor(player);
+            return true;
+        }
+
+        if (sender == S_PET_LEARNED)
+        {
+            sMyHome->SetCompanionEntry(player, action, "小宠物#" + std::to_string(action));
+            CloseGossipMenuFor(player);
+            return true;
+        }
+
+        if (sender == S_SHOWCASE_SLOTS)
+        {
+            if (action >= MAX_SHOWCASE_SLOTS)
+            {
+                ShowShowcaseSlotsMenu(player, creature);
+                return true;
+            }
+            uint32 subSender = S_SHOWCASE_SET_BASE + action;
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "清空此展示位", subSender, 0);
+            std::vector<std::pair<uint32, std::string>> mounts;
+            sMyHome->ScanPlayerMounts(player, mounts);
+            size_t limit = std::min<size_t>(mounts.size(), 25);
+            for (size_t i = 0; i < limit; ++i)
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, mounts[i].second.empty() ? ("坐骑#" + std::to_string(mounts[i].first)) : mounts[i].second, subSender, mounts[i].first);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回展示位", S_PET_MENU, 4);
+            SendGossipMenuFor(player, 1, creature->GetGUID());
+            return true;
+        }
+
+        if (sender >= S_SHOWCASE_SET_BASE && sender < S_SHOWCASE_SET_BASE + MAX_SHOWCASE_SLOTS)
+        {
+            uint8 slotIdx = static_cast<uint8>(sender - S_SHOWCASE_SET_BASE);
+            sMyHome->SetShowcaseEntry(player, slotIdx, action, action == 0 ? "" : ("坐骑#" + std::to_string(action)));
+            CloseGossipMenuFor(player);
+            return true;
+        }
+
+        if (sender == S_FACILITY)
+        {
+            switch (action)
+            {
+                case 1: CloseGossipMenuFor(player); player->GetSession()->SendShowBank(creature->GetGUID()); return true;
+                case 2: CloseGossipMenuFor(player); player->GetSession()->SendShowMailBox(creature->GetGUID()); return true;
+                case 3:
+                    player->DurabilityRepairAll(true, 1.0f, false);
+                    sMyHome->SendMsg(player, "已为你全身修理装备。");
+                    CloseGossipMenuFor(player);
+                    return true;
+                case 4:
+                    CloseGossipMenuFor(player);
+                    sMyHome->TeleportToHome(player, ownAccId, true);
+                    return true;
+                case 5:
+                {
+                    uint32 itemId = sMyHome->GetConfig().hearthstoneItemId;
+                    if (player->HasItemCount(itemId, 1, true))
+                        sMyHome->SendMsg(player, "你已经拥有【南海家园传送石】了。");
+                    else if (player->AddItem(itemId, 1))
+                        sMyHome->SendMsg(player, "已发放【南海家园传送石】，右键即可随时回家！");
+                    CloseGossipMenuFor(player);
+                    return true;
+                }
+                default: break;
+            }
+        }
+
+        if (sender == S_ATMOSPHERE)
+        {
+            if (action == 1)
+            {
+                for (auto const& w : GetWeatherPresets())
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, w.name, S_WEATHER, w.stateId);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回氛围菜单", S_ROOT, 6);
+                SendGossipMenuFor(player, 1, creature->GetGUID());
+                return true;
+            }
+            if (action == 2)
+            {
+                for (auto const& m : GetMusicPresets())
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, m.name, S_MUSIC, m.musicId);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, "← 返回氛围菜单", S_ROOT, 6);
+                SendGossipMenuFor(player, 1, creature->GetGUID());
+                return true;
+            }
+            if (action == 3)
+            {
+                HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+                acc.allowVisit = !acc.allowVisit;
+                sMyHome->SaveAccount(acc);
+                sMyHome->SendMsg(player, std::string("已将好友串门权限设为：") + (acc.allowVisit ? "开放" : "关闭"));
+                ShowAtmosphereMenu(player, creature);
+                return true;
+            }
+            if (action == 4)
+            {
+                sMyHome->ClaimDailyTaskReward(player);
+                ShowAtmosphereMenu(player, creature);
+                return true;
+            }
+        }
+
+        if (sender == S_WEATHER)
+        {
+            HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+            acc.weatherId = action;
+            sMyHome->SaveAccount(acc);
+            sMyHome->ApplyWeather(player, action);
+            CloseGossipMenuFor(player);
+            return true;
+        }
+
+        if (sender == S_MUSIC)
+        {
+            HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+            acc.musicId = action;
+            sMyHome->SaveAccount(acc);
+            sMyHome->ApplyMusic(player, action);
+            CloseGossipMenuFor(player);
+            return true;
         }
 
         CloseGossipMenuFor(player);
         return true;
     }
+};
 
-    // 直接点击交互函数
-    bool OnGameObjectUse(Player* player, GameObject* go)
+class MyHomePlotScript : public GameObjectScript
+{
+public:
+    MyHomePlotScript() : GameObjectScript("go_myhome_plot") {}
+
+    bool OnGossipHello(Player* player, GameObject* go) override
     {
-        if (!player || !go || !sMyHome->IsInPlayerHomeArea(player->GetZoneId()))
+        if (!player || !go)
             return false;
 
-        // 检查是否为农田地块
-        if (IsFarmPlot(go))
+        uint32 ownerAccId = 0;
+        uint8 slotId = 0;
+        if (!sMyHome->FindPlotByGameObject(go->GetGUID(), ownerAccId, slotId))
+            return false;
+
+        ClearGossipMenuFor(player);
+        uint32 callerAccId = player->GetSession()->GetAccountId();
+        bool isOwner = (callerAccId == ownerAccId);
+        HomeAccountData& ownerAcc = sMyHome->GetOrLoadAccount(ownerAccId);
+
+        auto pit = ownerAcc.plots.find(slotId);
+        if (pit != ownerAcc.plots.end())
         {
-            uint32 playerGuid = player->GetGUID().GetCounter();
-            uint32 plotId = go->GetGUID().GetCounter();
-            
-            auto playerPlots = sMyHome->farmPlots.find(playerGuid);
-            if (playerPlots != sMyHome->farmPlots.end() && 
-                playerPlots->second.find(plotId) != playerPlots->second.end())
+            time_t now = std::time(nullptr);
+            if (sMyHome->EvaluatePlotGrowth(pit->second, now))
             {
-                // 已有作物，根据状态执行操作
-                FarmPlotData& data = playerPlots->second[plotId];
-                if (data.growthStage == 3) // 成熟 - 收获
-                {
-                    HarvestCrop(player, go, plotId);
-                    return true;
-                }
-                else if (data.growthStage == 1 || data.growthStage == 2) // 刚种植或浇水过 - 浇水
-                {
-                    WaterCrop(player, go, plotId);
-                    return true;
-                }
-                else if (data.growthStage == 4) // 枯萎 - 铲除
-                {
-                    ClearWitheredCrop(player, go, plotId);
-                    return true;
-                }
+                sMyHome->SavePlot(pit->second);
+                sMyHome->RefreshPlotCropVisual(ownerAccId, slotId, player->GetMap());
             }
-            else
+
+            HomePlotData const& plot = pit->second;
+            CropDef const* crop = FindCrop(plot.cropId);
+            std::string cropName = crop ? crop->name : "作物";
+
+            if (!isOwner)
             {
-                // 无作物 - 种植
-                PlantCrop(player, go, plotId);
+                if (plot.growthStage == CROP_STAGE_PLANTED || plot.growthStage == CROP_STAGE_GROWING)
+                    AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "帮房主浇水（双方各得10家园币）", S_PLOT_ACTION, 2);
+                else
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, cropName + " - 无需浇水", S_PLOT_ACTION, 0);
+                SendGossipMenuFor(player, 1, go->GetGUID());
                 return true;
             }
-        }
-        
-        return false;
-    }
 
-private:
-    bool IsFarmPlot(GameObject* go)
-    {
-        if (!go) return false;
-        uint32 entry = go->GetEntry();
-        return entry >= FARM_PLOT_TEMPLATE_START && entry <= FARM_PLOT_TEMPLATE_END;
-    }
-
-    void PlantCrop(Player* player, GameObject* plotGo, uint32 plotId)
-    {
-        if (!player || !plotGo)
-            return;
-
-        uint32 playerGuid = player->GetGUID().GetCounter();
-
-        // 检查玩家是否已有该地块的作物
-        auto playerPlots = sMyHome->farmPlots.find(playerGuid);
-        if (playerPlots != sMyHome->farmPlots.end())
-        {
-            if (playerPlots->second.find(plotId) != playerPlots->second.end())
+            if (plot.growthStage == CROP_STAGE_MATURE)
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "收获成熟的【" + cropName + "】", S_PLOT_ACTION, 3);
+            else if (plot.growthStage == CROP_STAGE_WITHERED)
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "铲除枯萎的【" + cropName + "】", S_PLOT_ACTION, 4);
+            else
             {
-                ChatHandler(player->GetSession()).PSendSysMessage("这个地块已经有作物了！");
-                return;
+                std::string remain = sMyHome->FormatRemainingTime(sMyHome->GetPlotRemainingSeconds(plot, now));
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, cropName + " · 剩余 " + remain, S_PLOT_ACTION, 0);
+                if (!plot.watered)
+                    AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "浇水加速（缩短 25% 时间）", S_PLOT_ACTION, 1);
             }
         }
-
-        // 获取农田地块的位置
-        float x, y, z, o;
-        plotGo->GetPosition(x, y, z, o);
-        
-        // 创建作物GameObject（刚种植阶段，设置为不可交互）
-        GameObject* cropGo = player->SummonGameObject(CROP_STAGE_1_GO_ENTRY, x, y, z + 0.5f, o, 0, 0, 0, 0, 0);
-        if (cropGo)
+        else if (isOwner)
         {
-            // 设置为非交互状态
-            cropGo->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
-            
-            // 添加到农场数据
-            FarmPlotData data;
-            data.playerGuid = playerGuid;
-            data.plotId = plotId;
-            data.plantedTime = time(nullptr);
-            data.growthStage = 1; // 初始为刚种植状态
-            data.cropGoGuid = cropGo->GetGUID().GetCounter();
-
-            sMyHome->farmPlots[playerGuid][plotId] = data;
-            sMyHome->SaveFarmPlotData(playerGuid, plotId);
-
-            ChatHandler(player->GetSession()).PSendSysMessage("作物已种植！现在需要浇水来促进生长。");
-        }
-    }
-
-    void WaterCrop(Player* player, GameObject* plotGo, uint32 plotId)
-    {
-        if (!player || !plotGo)
-            return;
-
-        uint32 playerGuid = player->GetGUID().GetCounter();
-        
-        auto playerPlots = sMyHome->farmPlots.find(playerGuid);
-        if (playerPlots == sMyHome->farmPlots.end())
-        {
-            ChatHandler(player->GetSession()).PSendSysMessage("没有找到作物数据！");
-            return;
-        }
-
-        auto plotIt = playerPlots->second.find(plotId);
-        if (plotIt == playerPlots->second.end())
-        {
-            ChatHandler(player->GetSession()).PSendSysMessage("没有找到对应的作物！");
-            return;
-        }
-
-        FarmPlotData& data = plotIt->second;
-        
-        if (data.growthStage != 1 && data.growthStage != 2) // 必须是刚种植或已浇水状态才能再次浇水
-        {
-            ChatHandler(player->GetSession()).PSendSysMessage("作物状态不对，无法浇水！");
-            return;
-        }
-
-        // 遍历地图上的所有GameObject来找匹配的作物
-        GameObject* currentCropGo = nullptr;
-        for (auto const& pair : player->GetMap()->GetGameObjectBySpawnIdStore())
-        {
-            if (pair.second && pair.second->GetGUID().GetCounter() == data.cropGoGuid)
+            for (auto const& c : GetCropCatalog())
             {
-                currentCropGo = pair.second;
-                break;
+                std::string label = c.name;
+                if (c.seedCostGold > 0)
+                    label += " [" + std::to_string(c.seedCostGold) + "金]";
+                if (ownerAcc.level < c.minHomeLevel)
+                    label += " (需Lv." + std::to_string(c.minHomeLevel) + ")";
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, label, S_PLOT_PLANT, c.id);
             }
         }
-        
-        if (currentCropGo)
+        else
         {
-            currentCropGo->SetRespawnTime(0);
-            currentCropGo->Delete();
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "这是一块空田地。", S_PLOT_ACTION, 0);
         }
 
-        // 获取农田地块的位置
-        float x, y, z, o;
-        plotGo->GetPosition(x, y, z, o);
-        
-        // 创建新的浇水后作物GO（设置为不可交互）
-        GameObject* newCropGo = player->SummonGameObject(CROP_STAGE_2_GO_ENTRY, x, y, z + 0.5f, o, 0, 0, 0, 0, 0);
-        if (newCropGo)
-        {
-            newCropGo->SetFlag(GAMEOBJECT_FLAGS, GO_FLAG_NOT_SELECTABLE);
-            
-            // 更新作物状态为已浇水
-            data.growthStage = 2;
-            data.cropGoGuid = newCropGo->GetGUID().GetCounter();
-            sMyHome->SaveFarmPlotData(playerGuid, plotId);
-
-            ChatHandler(player->GetSession()).PSendSysMessage("作物已浇水！继续生长中...");
-        }
+        SendGossipMenuFor(player, 1, go->GetGUID());
+        return true;
     }
 
-    void HarvestCrop(Player* player, GameObject* plotGo, uint32 plotId)
+    bool OnGossipSelect(Player* player, GameObject* go, uint32 sender, uint32 action) override
     {
-        if (!player || !plotGo)
-            return;
+        if (!player || !go)
+            return false;
 
-        uint32 playerGuid = player->GetGUID().GetCounter();
-        
-        auto playerPlots = sMyHome->farmPlots.find(playerGuid);
-        if (playerPlots == sMyHome->farmPlots.end())
-        {
-            ChatHandler(player->GetSession()).PSendSysMessage("没有找到作物数据！");
-            return;
-        }
+        CloseGossipMenuFor(player);
+        uint32 ownerAccId = 0;
+        uint8 slotId = 0;
+        if (!sMyHome->FindPlotByGameObject(go->GetGUID(), ownerAccId, slotId))
+            return false;
 
-        auto plotIt = playerPlots->second.find(plotId);
-        if (plotIt == playerPlots->second.end())
+        if (sender == S_PLOT_PLANT)
+            sMyHome->PlantCrop(player, slotId, static_cast<uint8>(action));
+        else if (sender == S_PLOT_ACTION)
         {
-            ChatHandler(player->GetSession()).PSendSysMessage("没有找到对应的作物！");
-            return;
-        }
-
-        FarmPlotData& data = plotIt->second;
-        
-        if (data.growthStage != 3) // 必须是成熟状态才能收获
-        {
-            ChatHandler(player->GetSession()).PSendSysMessage("作物还未成熟或已枯萎！");
-            return;
-        }
-
-        // 遍历地图上的所有GameObject来找匹配的作物
-        GameObject* currentCropGo = nullptr;
-        for (auto const& pair : player->GetMap()->GetGameObjectBySpawnIdStore())
-        {
-            if (pair.second && pair.second->GetGUID().GetCounter() == data.cropGoGuid)
+            switch (action)
             {
-                currentCropGo = pair.second;
-                break;
+                case 1: sMyHome->WaterPlot(player, ownerAccId, slotId); break;
+                case 2: sMyHome->WaterPlot(player, ownerAccId, slotId); break;
+                case 3: sMyHome->HarvestPlot(player, slotId); break;
+                case 4: sMyHome->ClearWitheredPlot(player, slotId); break;
+                default: break;
             }
         }
-        
-        if (currentCropGo)
-        {
-            currentCropGo->SetRespawnTime(0);
-            currentCropGo->Delete();
-        }
-
-        // 给予奖励
-        player->AddItem(ITEM_HERB, 2); // 奖励草药
-        ChatHandler(player->GetSession()).PSendSysMessage("作物已收获！获得了2个草药。");
-
-        // 直接从数据库和内存中删除记录（成熟作物收获后自动清理）
-        sMyHome->DeleteFarmPlotData(playerGuid, plotId);
+        return true;
     }
+};
 
-    void ClearWitheredCrop(Player* player, GameObject* plotGo, uint32 plotId)
+class MyHomeFerryScript : public GameObjectScript
+{
+public:
+    MyHomeFerryScript() : GameObjectScript("go_myhome_ferry") {}
+
+    bool OnGossipHello(Player* player, GameObject* go) override
     {
-        if (!player || !plotGo)
-            return;
+        if (!player || !go)
+            return false;
 
-        uint32 playerGuid = player->GetGUID().GetCounter();
-        
-        auto playerPlots = sMyHome->farmPlots.find(playerGuid);
-        if (playerPlots == sMyHome->farmPlots.end())
+        uint32 ownerAccId = sMyHome->GetPlayerActiveOwner(player->GetGUID());
+        if (ownerAccId == 0)
+            return false;
+
+        HomePos mainPos = sMyHome->GetAnchorPos("main");
+        HomePos subPos = sMyHome->GetAnchorPos("sub");
+        bool goToSub = go->GetDistance(mainPos.x, mainPos.y, mainPos.z) < go->GetDistance(subPos.x, subPos.y, subPos.z);
+
+        sMyHome->TeleportToHome(player, ownerAccId, goToSub);
+        return true;
+    }
+};
+
+class MyHomeBeachLootScript : public GameObjectScript
+{
+public:
+    MyHomeBeachLootScript() : GameObjectScript("go_myhome_beach_loot") {}
+
+    bool OnGossipHello(Player* player, GameObject* go) override
+    {
+        if (!player || !go)
+            return false;
+
+        uint32 ownerAccId = 0;
+        uint8 idx = 0;
+        if (!sMyHome->FindBeachNodeByGameObject(go->GetGUID(), ownerAccId, idx))
+            return false;
+
+        if (player->GetSession()->GetAccountId() != ownerAccId)
         {
-            ChatHandler(player->GetSession()).PSendSysMessage("没有找到作物数据！");
-            return;
+            sMyHome->SendMsg(player, "只有房主可以拾取海滩赶海宝藏。");
+            return true;
         }
 
-        auto plotIt = playerPlots->second.find(plotId);
-        if (plotIt == playerPlots->second.end())
-        {
-            ChatHandler(player->GetSession()).PSendSysMessage("没有找到对应的作物！");
-            return;
-        }
-
-        FarmPlotData& data = plotIt->second;
-        
-        if (data.growthStage != 4) // 必须是枯萎状态才能铲除
-        {
-            ChatHandler(player->GetSession()).PSendSysMessage("作物状态不对，无需铲除！");
-            return;
-        }
-
-        // 遍历地图上的所有GameObject来找匹配的作物
-        GameObject* currentCropGo = nullptr;
-        for (auto const& pair : player->GetMap()->GetGameObjectBySpawnIdStore())
-        {
-            if (pair.second && pair.second->GetGUID().GetCounter() == data.cropGoGuid)
-            {
-                currentCropGo = pair.second;
-                break;
-            }
-        }
-        
-        if (currentCropGo)
-        {
-            currentCropGo->SetRespawnTime(0);
-            currentCropGo->Delete();
-        }
-
-        // 从数据库和内存中删除记录
-        sMyHome->DeleteFarmPlotData(playerGuid, plotId);
-        ChatHandler(player->GetSession()).PSendSysMessage("枯萎的作物已铲除，地块现在可以重新种植了！");
+        sMyHome->LootBeachNode(player, idx, go);
+        return true;
     }
 };
 
 class MyHomePetScript : public CreatureScript
 {
 public:
-    MyHomePetScript() : CreatureScript("MyHomePetScript") {}
+    MyHomePetScript() : CreatureScript("npc_myhome_pet") {}
 
-    CreatureAI* GetAI(Creature* creature) const
+    bool OnGossipHello(Player* player, Creature* creature) override
     {
-        return new MyHomePetAI(creature);
+        if (!player || !creature)
+            return false;
+        ClearGossipMenuFor(player);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "摸摸头并喂食（每日好感度+10 & 家园祝福）", S_COMPANION_FEED, 1);
+        SendGossipMenuFor(player, 1, creature->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* /*creature*/, uint32 sender, uint32 action) override
+    {
+        CloseGossipMenuFor(player);
+        if (sender == S_COMPANION_FEED && action == 1)
+            sMyHome->FeedCompanionPet(player);
+        return true;
     }
 
     struct MyHomePetAI : public ScriptedAI
     {
         MyHomePetAI(Creature* c) : ScriptedAI(c) {}
 
-        void Reset()
+        void Reset() override
         {
             me->SetReactState(REACT_PASSIVE);
         }
 
-        void UpdateAI(uint32 /*diff*/)
-        {
-            // 简单的跟随逻辑
-            if (me->HasUnitState(UNIT_STATE_FOLLOW))
-                return;
-
-            Player* owner = me->GetCharmerOrOwnerPlayerOrPlayerItself();
-            if (owner && owner->GetDistance(me) > 10.0f)
-            {
-                me->GetMotionMaster()->MoveFollow(owner, PET_FOLLOW_DIST, owner->GetFollowAngle());
-            }
-        }
+        void UpdateAI(uint32 /*diff*/) override {}
     };
+
+    CreatureAI* GetAI(Creature* creature) const override
+    {
+        return new MyHomePetAI(creature);
+    }
 };
 
-class MyHomeWorldScript : public WorldScript
+class MyHomePastureScript : public CreatureScript
 {
 public:
-    MyHomeWorldScript() : WorldScript("MyHomeWorldScript") {}
+    MyHomePastureScript() : CreatureScript("npc_myhome_pasture") {}
 
-    void OnStartup()
+    bool OnGossipHello(Player* player, Creature* creature) override
     {
-        // 创建数据库表
-        CharacterDatabase.Execute(R"(
-            CREATE TABLE IF NOT EXISTS `mod_myhome_farm_plots` (
-              `player_guid` int(10) unsigned NOT NULL,
-              `plot_id` int(10) unsigned NOT NULL,
-              `planted_time` bigint(20) unsigned NOT NULL DEFAULT '0',
-              `growth_stage` tinyint(3) unsigned NOT NULL DEFAULT '0',
-              `crop_go_guid` int(10) unsigned NOT NULL DEFAULT '0',
-              PRIMARY KEY (`player_guid`, `plot_id`)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='MyHome Farm Plots';
-        )");
+        if (!player || !creature)
+            return false;
+
+        uint32 ownerAccId = 0;
+        uint8 idx = 0;
+        if (!sMyHome->FindPastureByCreature(creature->GetGUID(), ownerAccId, idx))
+            return false;
+
+        if (player->GetSession()->GetAccountId() != ownerAccId)
+        {
+            sMyHome->SendMsg(player, "这是房主饲养的牧场动物。");
+            return true;
+        }
+
+        sMyHome->FeedPastureAnimal(player, idx);
+        return true;
+    }
+};
+
+class MyHomeHearthItemScript : public ItemScript
+{
+public:
+    MyHomeHearthItemScript() : ItemScript("item_myhome_hearthstone") {}
+
+    bool OnUse(Player* player, Item* /*item*/, SpellCastTargets const& /*targets*/) override
+    {
+        if (!player)
+            return true;
+        sMyHome->TeleportToHome(player, player->GetSession()->GetAccountId(), false);
+        return true;
+    }
+};
+
+class MyHomeCommandScript : public CommandScript
+{
+public:
+    MyHomeCommandScript() : CommandScript("myhome_commandscript") {}
+
+    ChatCommandTable GetCommands() const override
+    {
+        static ChatCommandTable myhomeSubTable =
+        {
+            { "go",     HandleGoCommand,     SEC_PLAYER,     Console::No },
+            { "sub",    HandleSubCommand,    SEC_PLAYER,     Console::No },
+            { "leave",  HandleLeaveCommand,  SEC_PLAYER,     Console::No },
+            { "visit",  HandleVisitCommand,  SEC_PLAYER,     Console::No },
+            { "open",   HandleOpenCommand,   SEC_PLAYER,     Console::No },
+            { "close",  HandleCloseCommand,  SEC_PLAYER,     Console::No },
+            { "info",   HandleInfoCommand,   SEC_PLAYER,     Console::No },
+            { "setpos", HandleSetPosCommand, SEC_GAMEMASTER, Console::No },
+            { "reload", HandleReloadCommand, SEC_GAMEMASTER, Console::No },
+            { "",       HandleGoCommand,     SEC_PLAYER,     Console::No }
+        };
+
+        static ChatCommandTable commandTable =
+        {
+            { "myhome", myhomeSubTable }
+        };
+        return commandTable;
+    }
+
+    static bool HandleGoCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        return sMyHome->TeleportToHome(player, player->GetSession()->GetAccountId(), false);
+    }
+
+    static bool HandleSubCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        return sMyHome->TeleportToHome(player, player->GetSession()->GetAccountId(), true);
+    }
+
+    static bool HandleLeaveCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        return sMyHome->LeaveToHomebind(player);
+    }
+
+    static bool HandleVisitCommand(ChatHandler* handler, std::string const& targetName)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        if (!sMyHome->GetConfig().enableVisit && !player->IsGameMaster())
+        {
+            sMyHome->SendMsg(player, "当前服务器已关闭好友串门功能。");
+            return true;
+        }
+
+        uint32 targetAccId = 0;
+        if (Player* online = ObjectAccessor::FindPlayerByName(targetName, false))
+            targetAccId = online->GetSession()->GetAccountId();
+        else
+            targetAccId = sCharacterCache->GetCharacterAccountIdByName(targetName);
+
+        if (targetAccId == 0)
+        {
+            sMyHome->SendMsg(player, "未找到名为 [" + targetName + "] 的角色。");
+            return true;
+        }
+
+        HomeAccountData& targetAcc = sMyHome->GetOrLoadAccount(targetAccId);
+        if (!targetAcc.allowVisit && !player->IsGameMaster() && targetAccId != player->GetSession()->GetAccountId())
+        {
+            sMyHome->SendMsg(player, "对方已关闭好友串门权限。");
+            return true;
+        }
+
+        sMyHome->TeleportToHome(player, targetAccId, false);
+        return true;
+    }
+
+    static bool HandleOpenCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        acc.allowVisit = true;
+        sMyHome->SaveAccount(acc);
+        sMyHome->SendMsg(player, "已开放好友串门（好友可输入 .myhome visit " + player->GetName() + " 参观）。");
+        return true;
+    }
+
+    static bool HandleCloseCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        acc.allowVisit = false;
+        sMyHome->SaveAccount(acc);
+        sMyHome->SendMsg(player, "已关闭好友串门权限。");
+        return true;
+    }
+
+    static bool HandleInfoCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        std::ostringstream oss;
+        oss << "等级 Lv." << static_cast<uint32>(acc.level)
+            << " | 家园币 " << acc.coins
+            << " | 农田 " << acc.plots.size() << "/" << static_cast<uint32>(GetPlotCountForLevel(acc.level))
+            << " | 宠物好感 " << acc.companionIntimacy
+            << " | 串门:" << (acc.allowVisit ? "开" : "关")
+            << " | 当前相位:" << player->GetPhaseMask();
+        sMyHome->SendMsg(player, oss.str());
+        return true;
+    }
+
+    static bool HandleSetPosCommand(ChatHandler* handler, std::string const& key)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        if (!MyHomeMgr::IsValidPosKey(key))
+        {
+            sMyHome->SendMsg(player, "无效锚点名称！可用：main, sub, steward, house, farm, fence, ferry1, ferry2, stable, pasture, dummy, beach, fish");
+            return true;
+        }
+
+        HomePos pos = { player->GetMapId(), player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation() };
+        sMyHome->SavePosition(key, pos);
+        sMyHome->RefreshAllActiveScenes();
+        sMyHome->SendMsg(player, "已保存锚点 [" + key + "] 并刷新所有激活家园场景！");
+        return true;
+    }
+
+    static bool HandleReloadCommand(ChatHandler* handler)
+    {
+        Player* player = handler->GetSession()->GetPlayer();
+        sMyHome->LoadConfig();
+        sMyHome->LoadPositionsFromDB();
+        sMyHome->RefreshAllActiveScenes();
+        sMyHome->SendMsg(player, "已重新加载 mod-myhome 配置与锚点并刷新在线家园。");
+        return true;
     }
 };
 
 void AddModMyHomeScripts()
 {
+    new MyHomeWorldScript();
     new MyHomeGlobalScript();
     new MyHomePlayerScript();
-    new MyHomeFarmingScript();
+    new MyHomeStewardScript();
+    new MyHomePlotScript();
+    new MyHomeFerryScript();
+    new MyHomeBeachLootScript();
     new MyHomePetScript();
-    new MyHomeWorldScript();
+    new MyHomePastureScript();
+    new MyHomeHearthItemScript();
+    new MyHomeCommandScript();
 }

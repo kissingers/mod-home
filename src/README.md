@@ -1,49 +1,54 @@
-# AzerothCore mod-myhome
+# mod-myhome（南海双岛个人家园模块）
 
-[![Build Status](https://github.com/kissingers/mod-myhome)
+基于 AzerothCore 3.3.5a 的**账号共享、零客户端补丁、无限同时独立位面**个人家园模块，选址在卡利姆多南端的 **Area 2317（南海双岛）**。
 
-## 描述
-这是一个为AzerothCore打造的现代化玩家家园模块，包含以下核心功能：
-- 家园独立位面：每个玩家拥有专属家园位面，离开后自动恢复公共位面
-- 种菜系统：玩家可在自家菜地种植种子，成熟后收获奖励
-- 小鸡宠物系统：家园内可交互的小鸡NPC，支持喂食、跟随等功能
+## 核心原理
 
-## 依赖
-- AzerothCore >= commit 77f1363
-- 数据库：MySQL 8.0+
+利用 AzerothCore `WorldObject::InSamePhase` 与 `OnBeforeWorldObjectSetPhaseMask` 钩子：在 `MapId == 1` 且 `newPhaseMask >= PhaseBase`（默认 `1000000000`，排除 GM 的 `PHASEMASK_ANYWHERE`）时设置 `useCombinedPhases = false`，将 32 位按位与切换为 **严格相等判定（`==`）**。
+- 实际位面 ID = `PhaseBase + account_id`（彻底避免传统 `1 << id` 的 32 位溢出，也避免与 `PHASEMASK_NORMAL = 1` 冲突）。
+- 离开 `Area 2317` 自动恢复 `useCombinedPhases = true` 和正常大世界位面。
 
-## 安装
-1. 将模块放入AzerothCore的`modules/mod-myhome`目录
-2. 导入数据库脚本：`data/sql/mod_myhome.sql`
-3. 复制配置文件：`cp conf/mod_myhome.conf.dist <服务器配置目录>/mod_myhome.conf`
-4. 重新编译AzerothCore：`cmake --build . --target mod-myhome`
-5. 启动世界服务器
+## 主要功能
 
-## 游戏内使用
-### 家园基础
-- 进入家园地图（默认Zone ID: 876）自动进入专属位面
-- 离开家园地图自动恢复公共位面
+- **账号共享家园**：同账号所有角色共用等级、家园币、农田、外观解锁与宠物好感度。
+- **一键换房屋主题套装**：8 款主宅式样、4 款院落围栏、6 个自由摆件槽位（8 款摆件），以及 5 套主题套装支持**金币+家园币**或**付费代币**一键解锁切换。
+- **完整农田种地闭环**：随家园等级解锁 4 → 8 → 12 → 14 → 16 块农田，5 种作物（1小时 ~ 24小时），支持浇水加速（-25%）、好友帮浇（-10% 双方得币）、枯萎铲除、管家一键浇水/一键收获。
+- **伴侣宠物 & 牧场 & 坐骑展厅**：
+  - 进岛自动召唤伴侣宠物跟随，支持从已学会的小宠物中任选；每日喂食提升好感度并获得家园祝福。
+  - Lv2+ 解锁牧场家畜（母鸡/绵羊/香猪），每日照料产烹饪材料与家园币。
+  - Lv1~Lv4 解锁 1~4 个院落展示位，直接从角色已学会的坐骑里选出展示在自家岛上。
+- **便民设施 & 副岛拓展**：
+  - 主岛随等级解锁邮箱、篝火、铁砧、熔炉、普通/首领训练木桩，管家提供个人银行、邮箱、全身修理与传送石领取。
+  - 达到 `SubIslandUnlockLevel`（默认 Lv3）解锁渡口往返副岛：**每日赶海拾取宝箱/漂流瓶** + **私家渔场鱼群**。
+- **氛围与轻社交**：自选海岛天气与背景音乐、每日家园日常奖励、好友串门开关与 `.myhome visit` 参观（含 GM 精准进入/全局巡检）。
 
-### 种菜系统
-1. 获得种子物品（ID: 45000）
-2. 在家园菜地区域使用种子，种下作物
-3. 1小时后点击菜地GameObject收获奖励（金币+材料）
+## 安装与首次配置
 
-### 小鸡宠物
-1. 在家园找到小鸡NPC（ID: 500040）
-2. 交互选项：
-   - 喂食：消耗小麦面包（ID: 4604）提升亲密度
-   - 跟随：召唤小鸡宠物跟随玩家
+1. 将模块放到 `acore-wow/modules/mod-myhome` 目录。
+2. 重新运行 CMake 并编译 `worldserver`（或动态模块 `mod_myhome`）。
+3. 复制 `conf/mod-myhome.conf.dist` 为服务器配置目录下的 `mod-myhome.conf`。
+4. 导入世界库 SQL：`data/sql/db-world/base/myhome_world.sql`（含自定义 NPC `202701..202708`、GameObject `405401..405443`、传送石物品 `405450`；角色库表 `模块_家园_账号信息` / `模块_家园_农田地块` / `模块_家园_已解锁外观` / `模块_家园_坐标锚点` 对应 `data/sql/db-characters/base/myhome.sql`，服务端启动时也会自动幂等建表）。
+5. **进游戏校准双岛坐标（只需一次，自动写入数据库）**：
+   - 飞到南海主岛合适落脚点，执行：`.myhome setpos main`
+   - 飞到南海副岛合适落脚点，执行：`.myhome setpos sub`
+   - 如需微调某个区域位置，站到目标点执行：`.myhome setpos <steward|house|farm|fence|ferry1|ferry2|stable|pasture|dummy|beach|fish>`
 
-## 配置
-修改`mod_myhome.conf`文件可自定义：
-- 家园地图ID、相位基础ID
-- 种菜种子ID、生长时间、菜地范围
-- 小鸡NPC/宠物模板ID、喂食物品ID
+## 常用命令
 
-## 贡献
-参考AzerothCore贡献规范，提交PR前请确保代码通过编译并测试。
+- `.myhome` / `.myhome go`：传送回自家南海主岛
+- `.myhome sub`：传送到副岛（解锁后）
+- `.myhome leave`：离开家园并返回炉石绑定点
+- `.myhome visit <角色名>`：拜访好友家园（GM 可无视权限、支持目标不在线时进入）
+- `.myhome open` / `.myhome close`：开放/关闭好友串门权限
+- `.myhome info`：查看家园等级、家园币、农田与相位信息
+- `.myhome setpos <锚点>`（GM）：保存当前坐标为岛屿锚点并立即刷新所有激活场景
+- `.myhome reload`（GM）：重载配置文件与坐标锚点
 
-## 致谢
-- 全体mod提供现代化模块结构参考
-- AzerothCore社区：核心框架支持
+## 开启付费套装 / 代币直购
+
+在 `mod-myhome.conf` 中设置：
+- `MyHome.PaidTokenItemId = <你的代币物品ID>`
+- `MyHome.RequireUnlock = 1`（可选：要求玩家付费激活家园）
+- `MyHome.UnlockTokenCost = <激活所需代币数>`
+
+配置后，家园管家会自动在【一键换主题套装】【主宅/围栏/摆件】菜单中显示“代币直购”选项。
