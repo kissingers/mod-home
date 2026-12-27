@@ -1,4 +1,4 @@
-# mod-myhome（南海双岛个人家园模块）
+# mod-home（南海双岛个人家园模块）
 
 基于 AzerothCore 3.3.5a 的**账号共享、零客户端补丁、无限同时独立位面**个人家园模块，选址在卡利姆多南端的 **Area 2317（南海双岛）**。
 
@@ -20,35 +20,35 @@
 - **便民设施 & 副岛拓展**：
   - 主岛随等级解锁邮箱、篝火、铁砧、熔炉、普通/首领训练木桩，管家提供个人银行、邮箱、全身修理与传送石领取。
   - 达到 `SubIslandUnlockLevel`（默认 Lv3）解锁渡口往返副岛：**每日赶海拾取宝箱/漂流瓶** + **私家渔场鱼群**。
-- **氛围与轻社交**：自选海岛天气与背景音乐、每日家园日常奖励、好友串门开关与 `.myhome visit` 参观（含 GM 精准进入/全局巡检）。
+- **氛围与轻社交**：自选海岛天气与背景音乐、每日家园日常奖励、好友串门开关与 `.home visit` 参观（含 GM 精准进入/全局巡检）。
 
 ## 安装与首次配置
 
-1. 将模块放到 `acore-wow/modules/mod-myhome` 目录。
-2. 重新运行 CMake 并编译 `worldserver`（或动态模块 `mod_myhome`）。
-3. 复制 `conf/mod-myhome.conf.dist` 为服务器配置目录下的 `mod-myhome.conf`。
-4. 导入世界库 SQL：`data/sql/db-world/base/myhome_world.sql`（含自定义 NPC `202701..202708`、GameObject `405401..405443`、传送石物品 `405450`；角色库表 `模块_家园_账号信息` / `模块_家园_农田地块` / `模块_家园_已解锁外观` / `模块_家园_坐标锚点` 对应 `data/sql/db-characters/base/myhome.sql`，服务端启动时也会自动幂等建表）。
+1. 将模块放到 `acore-wow/modules/mod-home` 目录。
+2. 重新运行 CMake 并编译 `worldserver`（或动态模块 `mod_home`）。
+3. 复制 `conf/mod-home.conf.dist` 为服务器配置目录下的 `mod-home.conf`。
+4. 导入世界库 SQL：`data/sql/db-world/base/home_world.sql`（含自定义 NPC `202701..202708`、GameObject `405401..405443`、传送石物品 `405450`；角色库表 `模块_家园_账号信息` / `模块_家园_农田地块` / `模块_家园_已解锁外观` / `模块_家园_坐标锚点` 对应 `data/sql/db-characters/base/home.sql`，服务端启动时也会自动幂等建表）。
 5. **进游戏校准双岛坐标（只需一次，自动写入数据库）**：
-   - 飞到南海主岛合适落脚点，执行：`.myhome setpos main`
-   - 飞到南海副岛合适落脚点，执行：`.myhome setpos sub`
-   - 如需微调某个区域位置，站到目标点执行：`.myhome setpos <steward|house|farm|fence|ferry1|ferry2|stable|pasture|dummy|beach|fish>`
+   - 飞到南海主岛合适落脚点，执行：`.home setpos main`
+   - 飞到南海副岛合适落脚点，执行：`.home setpos sub`
+   - 如需微调某个区域位置，站到目标点执行：`.home setpos <steward|house|farm|fence|ferry1|ferry2|stable|pasture|dummy|beach|fish>`
 
 ## 常用命令
 
-- `.myhome` / `.myhome go`：传送回自家南海主岛
-- `.myhome sub`：传送到副岛（解锁后）
-- `.myhome leave`：离开家园并返回炉石绑定点
-- `.myhome visit <角色名>`：拜访好友家园（GM 可无视权限、支持目标不在线时进入）
-- `.myhome open` / `.myhome close`：开放/关闭好友串门权限
-- `.myhome info`：查看家园等级、家园币、农田与相位信息
-- `.myhome setpos <锚点>`（GM）：保存当前坐标为岛屿锚点并立即刷新所有激活场景
-- `.myhome reload`（GM）：重载配置文件与坐标锚点
+- `.home` / `.home go`：传送回自家南海主岛
+- `.home sub`：传送到副岛（解锁后）
+- `.home leave`：离开家园并返回炉石绑定点
+- `.home visit <角色名>`：拜访好友家园（GM 可无视权限、支持目标不在线时进入）
+- `.home open` / `.home close`：开放/关闭好友串门权限
+- `.home info`：查看家园等级、家园币、农田与相位信息
+- `.home setpos <锚点>`（GM）：保存当前坐标为岛屿锚点并立即刷新所有激活场景
+- `.home reload`（GM）：重载配置文件与坐标锚点
 
 ## 开启付费套装 / 代币直购
 
-在 `mod-myhome.conf` 中设置：
-- `MyHome.PaidTokenItemId = <你的代币物品ID>`
-- `MyHome.RequireUnlock = 1`（可选：要求玩家付费激活家园）
-- `MyHome.UnlockTokenCost = <激活所需代币数>`
+在 `mod-home.conf` 中设置：
+- `Home.PaidTokenItemId = <你的代币物品ID>`
+- `Home.RequireUnlock = 1`（可选：要求玩家付费激活家园）
+- `Home.UnlockTokenCost = <激活所需代币数>`
 
 配置后，家园管家会自动在【一键换主题套装】【主宅/围栏/摆件】菜单中显示“代币直购”选项。

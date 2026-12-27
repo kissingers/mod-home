@@ -1,5 +1,5 @@
 -- ==============================================================================
--- mod-myhome 世界库模板 SQL（幂等 DELETE + INSERT，使用显式列名）
+-- mod-home 世界库模板 SQL（幂等 DELETE + INSERT，使用显式列名）
 -- 含：家园管家、4种特色伴侣宠物、3种牧场家畜、农田地块与4阶段作物、
 --     8款房屋式样、4款围栏式样、8款院落摆件、渡口、赶海拾取物、家园传送石
 -- ==============================================================================
@@ -24,14 +24,14 @@ DELETE FROM `item_template` WHERE `entry` = 405450;
 INSERT INTO `creature_template`
 (`entry`, `name`, `subname`, `minlevel`, `maxlevel`, `faction`, `npcflag`, `speed_walk`, `speed_run`, `scale`, `unit_class`, `unit_flags`, `type`, `RegenHealth`, `flags_extra`, `ScriptName`)
 VALUES
-(202701, '南海家园管家',   '家园总管',   80, 80, 35, 1, 1.0, 1.14286, 1.0, 1, 768, 7, 1, 2, 'npc_myhome_steward'),
-(202702, '元气小黄鸡',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_myhome_pet'),
-(202703, '沙滩寄居蟹',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_myhome_pet'),
-(202704, '南海小鹦鹉',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_myhome_pet'),
-(202705, '橘色招财猫',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_myhome_pet'),
-(202706, '散养母鸡',       '牧场家畜',   1,  1,  35, 1, 1.0, 1.0,     1.1, 1, 768, 1, 1, 2, 'npc_myhome_pasture'),
-(202707, '海岛绵羊',       '牧场家畜',   1,  1,  35, 1, 1.0, 1.0,     1.0, 1, 768, 1, 1, 2, 'npc_myhome_pasture'),
-(202708, '南海香猪',       '牧场家畜',   1,  1,  35, 1, 1.0, 1.0,     1.0, 1, 768, 1, 1, 2, 'npc_myhome_pasture');
+(202701, '南海家园管家',   '家园总管',   80, 80, 35, 1, 1.0, 1.14286, 1.0, 1, 768, 7, 1, 2, 'npc_home_steward'),
+(202702, '元气小黄鸡',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_home_pet'),
+(202703, '沙滩寄居蟹',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_home_pet'),
+(202704, '南海小鹦鹉',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_home_pet'),
+(202705, '橘色招财猫',     '伴侣宠物',   1,  1,  35, 1, 1.0, 1.2,     1.0, 1, 768, 8, 1, 2, 'npc_home_pet'),
+(202706, '散养母鸡',       '牧场家畜',   1,  1,  35, 1, 1.0, 1.0,     1.1, 1, 768, 1, 1, 2, 'npc_home_pasture'),
+(202707, '海岛绵羊',       '牧场家畜',   1,  1,  35, 1, 1.0, 1.0,     1.0, 1, 768, 1, 1, 2, 'npc_home_pasture'),
+(202708, '南海香猪',       '牧场家畜',   1,  1,  35, 1, 1.0, 1.0,     1.0, 1, 768, 1, 1, 2, 'npc_home_pasture');
 
 -- 生物模型（优先复用库内原生 DisplayID，带安全兜底值）
 INSERT INTO `creature_template_model` (`CreatureID`, `Idx`, `CreatureDisplayID`, `DisplayScale`, `Probability`) VALUES
@@ -48,7 +48,7 @@ INSERT INTO `creature_template_model` (`CreatureID`, `Idx`, `CreatureDisplayID`,
 INSERT INTO `gameobject_template`
 (`entry`, `type`, `displayId`, `name`, `castBarCaption`, `size`, `ScriptName`)
 VALUES
-(405401, 10, 20,  '肥沃的南海农田', '操作农田', 1.2, 'go_myhome_plot'),
+(405401, 10, 20,  '肥沃的南海农田', '操作农田', 1.2, 'go_home_plot'),
 (405402, 5,  COALESCE((SELECT g.displayId FROM (SELECT entry, displayId FROM gameobject_template) g WHERE g.entry = 1618   LIMIT 1), 269), '作物（刚种下）', '', 0.6, ''),
 (405403, 5,  COALESCE((SELECT g.displayId FROM (SELECT entry, displayId FROM gameobject_template) g WHERE g.entry = 1617   LIMIT 1), 270), '作物（生长中）', '', 0.9, ''),
 (405404, 5,  COALESCE((SELECT g.displayId FROM (SELECT entry, displayId FROM gameobject_template) g WHERE g.entry = 142142 LIMIT 1), 271), '作物（已成熟）', '', 1.3, ''),
@@ -93,12 +93,12 @@ VALUES
 INSERT INTO `gameobject_template`
 (`entry`, `type`, `displayId`, `name`, `castBarCaption`, `size`, `ScriptName`)
 VALUES
-(405441, 10, 7439, '南海双岛渡口石', '传送往返双岛', 0.5, 'go_myhome_ferry'),
-(405442, 10, 10,   '闪光的沙滩宝箱', '赶海拾取',     0.9, 'go_myhome_beach_loot'),
-(405443, 10, 7,    '南海神秘漂流瓶', '拾取漂流瓶',   1.2, 'go_myhome_beach_loot');
+(405441, 10, 7439, '南海双岛渡口石', '传送往返双岛', 0.5, 'go_home_ferry'),
+(405442, 10, 10,   '闪光的沙滩宝箱', '赶海拾取',     0.9, 'go_home_beach_loot'),
+(405443, 10, 7,    '南海神秘漂流瓶', '拾取漂流瓶',   1.2, 'go_home_beach_loot');
 
 -- 8. 南海家园传送石物品 (右键直接传回自家南海主岛)
 INSERT INTO `item_template`
 (`entry`, `class`, `subclass`, `name`, `displayid`, `Quality`, `Flags`, `BuyCount`, `BuyPrice`, `SellPrice`, `InventoryType`, `AllowableClass`, `AllowableRace`, `ItemLevel`, `RequiredLevel`, `maxcount`, `stackable`, `bonding`, `description`, `ScriptName`)
 VALUES
-(405450, 15, 0, '南海家园传送石', 13275, 3, 64, 1, 0, 0, 0, -1, -1, 1, 1, 1, 1, 1, '使用：将你传送至账号专属的南海双岛个人家园。', 'item_myhome_hearthstone');
+(405450, 15, 0, '南海家园传送石', 13275, 3, 64, 1, 0, 0, 0, -1, -1, 1, 1, 1, 1, 1, '使用：将你传送至账号专属的南海双岛个人家园。', 'item_home_hearthstone');

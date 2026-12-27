@@ -2,9 +2,9 @@
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license: https://github.com/azerothcore/azerothcore-wotlk/blob/master/LICENSE-AGPL3
  */
 
-void AddModMyHomeScripts();
+void AddModHomeScripts();
 
-void Addmod_myhomeScripts()
+void Addmod_homeScripts()
 {
-    AddModMyHomeScripts();
+    AddModHomeScripts();
 }

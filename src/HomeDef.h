@@ -1,5 +1,5 @@
-#ifndef MOD_MYHOME_DEF_H
-#define MOD_MYHOME_DEF_H
+#ifndef MOD_HOME_DEF_H
+#define MOD_HOME_DEF_H
 
 #include "Common.h"
 #include "ObjectGuid.h"
@@ -11,33 +11,33 @@
 #include <unordered_set>
 #include <vector>
 
-namespace MyHome
+namespace Home
 {
     // =========================
     // 模块默认 Entry ID 定义
     // =========================
-    constexpr uint32 NPC_MYHOME_STEWARD          = 202701;
+    constexpr uint32 NPC_HOME_STEWARD          = 202701;
 
-    constexpr uint32 NPC_MYHOME_PET_CHICKEN      = 202702;
-    constexpr uint32 NPC_MYHOME_PET_CRAB         = 202703;
-    constexpr uint32 NPC_MYHOME_PET_PARROT       = 202704;
-    constexpr uint32 NPC_MYHOME_PET_CAT          = 202705;
+    constexpr uint32 NPC_HOME_PET_CHICKEN      = 202702;
+    constexpr uint32 NPC_HOME_PET_CRAB         = 202703;
+    constexpr uint32 NPC_HOME_PET_PARROT       = 202704;
+    constexpr uint32 NPC_HOME_PET_CAT          = 202705;
 
-    constexpr uint32 NPC_MYHOME_PASTURE_CHICKEN  = 202706;
-    constexpr uint32 NPC_MYHOME_PASTURE_SHEEP    = 202707;
-    constexpr uint32 NPC_MYHOME_PASTURE_PIG      = 202708;
+    constexpr uint32 NPC_HOME_PASTURE_CHICKEN  = 202706;
+    constexpr uint32 NPC_HOME_PASTURE_SHEEP    = 202707;
+    constexpr uint32 NPC_HOME_PASTURE_PIG      = 202708;
 
-    constexpr uint32 GO_MYHOME_PLOT              = 405401;
-    constexpr uint32 GO_MYHOME_CROP_STAGE_1      = 405402; // 刚种下
-    constexpr uint32 GO_MYHOME_CROP_STAGE_2      = 405403; // 生长中 / 已浇水
-    constexpr uint32 GO_MYHOME_CROP_STAGE_3      = 405404; // 已成熟
-    constexpr uint32 GO_MYHOME_CROP_STAGE_4      = 405405; // 已枯萎
+    constexpr uint32 GO_HOME_PLOT              = 405401;
+    constexpr uint32 GO_HOME_CROP_STAGE_1      = 405402; // 刚种下
+    constexpr uint32 GO_HOME_CROP_STAGE_2      = 405403; // 生长中 / 已浇水
+    constexpr uint32 GO_HOME_CROP_STAGE_3      = 405404; // 已成熟
+    constexpr uint32 GO_HOME_CROP_STAGE_4      = 405405; // 已枯萎
 
-    constexpr uint32 GO_MYHOME_FERRY             = 405441;
-    constexpr uint32 GO_MYHOME_BEACH_CLAM        = 405442;
-    constexpr uint32 GO_MYHOME_BEACH_BOTTLE      = 405443;
+    constexpr uint32 GO_HOME_FERRY             = 405441;
+    constexpr uint32 GO_HOME_BEACH_CLAM        = 405442;
+    constexpr uint32 GO_HOME_BEACH_BOTTLE      = 405443;
 
-    constexpr uint32 ITEM_MYHOME_HEARTHSTONE     = 405450;
+    constexpr uint32 ITEM_HOME_HEARTHSTONE     = 405450;
 
     // 常用原生 3.3.5a 物品 ID（奖励/烹饪/种子消耗可选）
     constexpr uint32 ITEM_PEACEBLOOM             = 2447;
@@ -91,7 +91,7 @@ namespace MyHome
         float o = 0.0f;
     };
 
-    struct MyHomeConfig
+    struct HomeConfig
     {
         bool enable = true;
         uint32 mapId = 1;
@@ -110,7 +110,7 @@ namespace MyHome
         uint32 witherHours = 48;
         uint8 subIslandUnlockLevel = 3;
         uint32 companionBuffSpellId = 48161; // 真言术：韧（可配置为任意有益法术，0=不施放）
-        uint32 hearthstoneItemId = ITEM_MYHOME_HEARTHSTONE;
+        uint32 hearthstoneItemId = ITEM_HOME_HEARTHSTONE;
 
         // 原生设施 Entry ID
         uint32 goMailboxEntry = 144129;
@@ -157,7 +157,7 @@ namespace MyHome
         uint8 fenceStyle = 1;
         std::array<uint8, MAX_DECOR_SLOTS> decorSlots = { 0, 0, 0, 0, 0, 0 };
 
-        uint32 companionEntry = NPC_MYHOME_PET_CHICKEN;
+        uint32 companionEntry = NPC_HOME_PET_CHICKEN;
         uint32 companionIntimacy = 0;
         std::array<uint32, MAX_SHOWCASE_SLOTS> showcaseEntries = { 0, 0, 0, 0 };
 
@@ -367,10 +367,10 @@ namespace MyHome
     {
         static std::vector<CompanionPresetDef> const catalog =
         {
-            { NPC_MYHOME_PET_CHICKEN, "元气小黄鸡",   0   },
-            { NPC_MYHOME_PET_CRAB,    "沙滩寄居蟹",   20  },
-            { NPC_MYHOME_PET_PARROT,  "南海小鹦鹉",   50  },
-            { NPC_MYHOME_PET_CAT,     "橘色招财猫",   100 }
+            { NPC_HOME_PET_CHICKEN, "元气小黄鸡",   0   },
+            { NPC_HOME_PET_CRAB,    "沙滩寄居蟹",   20  },
+            { NPC_HOME_PET_PARROT,  "南海小鹦鹉",   50  },
+            { NPC_HOME_PET_CAT,     "橘色招财猫",   100 }
         };
         return catalog;
     }
@@ -379,9 +379,9 @@ namespace MyHome
     {
         static std::vector<PastureAnimalDef> const catalog =
         {
-            { 0, NPC_MYHOME_PASTURE_CHICKEN, "散养母鸡", ITEM_SMALL_EGG,        4, 10 },
-            { 1, NPC_MYHOME_PASTURE_SHEEP,   "海岛绵羊", ITEM_TENDER_WOLF_MEAT, 3, 12 },
-            { 2, NPC_MYHOME_PASTURE_PIG,     "南海香猪", ITEM_JUNGLE_STEW_MEAT, 3, 15 }
+            { 0, NPC_HOME_PASTURE_CHICKEN, "散养母鸡", ITEM_SMALL_EGG,        4, 10 },
+            { 1, NPC_HOME_PASTURE_SHEEP,   "海岛绵羊", ITEM_TENDER_WOLF_MEAT, 3, 12 },
+            { 2, NPC_HOME_PASTURE_PIG,     "南海香猪", ITEM_JUNGLE_STEW_MEAT, 3, 15 }
         };
         return catalog;
     }
@@ -465,4 +465,4 @@ namespace MyHome
     }
 }
 
-#endif // MOD_MYHOME_DEF_H
+#endif // MOD_HOME_DEF_H

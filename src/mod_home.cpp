@@ -1,4 +1,4 @@
-#include "MyHomeMgr.h"
+#include "HomeMgr.h"
 #include "CharacterCache.h"
 #include "Chat.h"
 #include "CommandScript.h"
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-using namespace MyHome;
+using namespace Home;
 using namespace Acore::ChatCommands;
 
 namespace
@@ -60,13 +60,13 @@ namespace
     void ShowStewardRoot(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        uint32 activeOwner = sMyHome->GetPlayerActiveOwner(player->GetGUID());
+        uint32 activeOwner = sHomeMgr->GetPlayerActiveOwner(player->GetGUID());
         uint32 ownAccId = player->GetSession()->GetAccountId();
         bool isOwner = (activeOwner == 0 || activeOwner == ownAccId);
 
         if (!isOwner)
         {
-            HomeAccountData& ownerAcc = sMyHome->GetOrLoadAccount(activeOwner);
+            HomeAccountData& ownerAcc = sHomeMgr->GetOrLoadAccount(activeOwner);
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, "正在拜访账号 #" + std::to_string(activeOwner) + " 的家园（Lv." + std::to_string(ownerAcc.level) + "）", S_ROOT, 999);
             AddGossipItemFor(player, GOSSIP_ICON_TAXI, "返回我的南海家园", S_ROOT, 90);
             AddGossipItemFor(player, GOSSIP_ICON_TAXI, "离开家园并返回炉石绑定点", S_ROOT, 91);
@@ -74,17 +74,17 @@ namespace
             return;
         }
 
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(ownAccId);
         if (!acc.unlocked)
         {
-            auto const& cfg = sMyHome->GetConfig();
+            auto const& cfg = sHomeMgr->GetConfig();
             AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
                 "激活南海双岛家园（" + std::to_string(cfg.unlockCostGold) + " 金币）",
                 S_UNLOCK_HOME, 0, "确定花费 " + std::to_string(cfg.unlockCostGold) + " 金币激活账号共享的南海双岛家园？", 0, false);
             if (cfg.paidTokenItemId > 0 && cfg.unlockTokenCost > 0)
             {
                 AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
-                    "激活南海双岛家园（" + std::to_string(cfg.unlockTokenCost) + "×" + sMyHome->GetTokenItemName() + "）",
+                    "激活南海双岛家园（" + std::to_string(cfg.unlockTokenCost) + "×" + sHomeMgr->GetTokenItemName() + "）",
                     S_UNLOCK_HOME, 1, "确定使用代币直接激活南海双岛家园？", 0, false);
             }
             AddGossipItemFor(player, GOSSIP_ICON_TAXI, "暂不激活，返回主城", S_ROOT, 91);
@@ -105,7 +105,7 @@ namespace
     void ShowOverviewMenu(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
         uint8 plots = GetPlotCountForLevel(acc.level);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT,
             "当前等级 Lv." + std::to_string(acc.level) + " | 农田 " + std::to_string(plots) + " 块 | 家园币 " + std::to_string(acc.coins),
@@ -161,12 +161,12 @@ namespace
     void ShowBundleMenu(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
-        bool hasToken = sMyHome->GetConfig().paidTokenItemId > 0;
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        bool hasToken = sHomeMgr->GetConfig().paidTokenItemId > 0;
 
         for (auto const& b : GetThemeBundles())
         {
-            bool owned = sMyHome->HasUnlock(acc, UNLOCK_CAT_BUNDLE, b.id);
+            bool owned = sHomeMgr->HasUnlock(acc, UNLOCK_CAT_BUNDLE, b.id);
             if (owned)
             {
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1,
@@ -180,7 +180,7 @@ namespace
                 if (hasToken && b.tokenCost > 0)
                 {
                     AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
-                        std::string("  └ 代币直购：") + b.name + "（" + std::to_string(b.tokenCost) + "×" + sMyHome->GetTokenItemName() + "）",
+                        std::string("  └ 代币直购：") + b.name + "（" + std::to_string(b.tokenCost) + "×" + sHomeMgr->GetTokenItemName() + "）",
                         S_TOKEN_BUY_BUNDLE, b.id, std::string(b.desc) + "\n确定使用代币一键解锁并应用？", 0, false);
                 }
             }
@@ -192,8 +192,8 @@ namespace
     void ShowStyleList(Player* player, Creature* creature, UnlockCategory cat, uint8 slotIdx = 0)
     {
         ClearGossipMenuFor(player);
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
-        bool hasToken = sMyHome->GetConfig().paidTokenItemId > 0;
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        bool hasToken = sHomeMgr->GetConfig().paidTokenItemId > 0;
 
         std::vector<StyleDef> const* list = nullptr;
         uint32 senderNormal = S_HOUSE_BUY;
@@ -221,7 +221,7 @@ namespace
 
         for (auto const& s : *list)
         {
-            bool owned = sMyHome->HasUnlock(acc, cat, s.id);
+            bool owned = sHomeMgr->HasUnlock(acc, cat, s.id);
             if (owned)
             {
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, std::string("[已拥有] ") + s.name, senderNormal, s.id);
@@ -234,7 +234,7 @@ namespace
                 if (hasToken && s.tokenCost > 0)
                 {
                     AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG,
-                        std::string("  └ 代币直购：") + s.name + "（" + std::to_string(s.tokenCost) + "×" + sMyHome->GetTokenItemName() + "）",
+                        std::string("  └ 代币直购：") + s.name + "（" + std::to_string(s.tokenCost) + "×" + sHomeMgr->GetTokenItemName() + "）",
                         senderToken, s.id, std::string("确定使用代币解锁【") + s.name + "】？", 0, false);
                 }
             }
@@ -247,7 +247,7 @@ namespace
     void ShowDecorSlotsMenu(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
         for (uint8 i = 0; i < MAX_DECOR_SLOTS; ++i)
         {
             std::string cur = "空";
@@ -274,7 +274,7 @@ namespace
     void ShowShowcaseSlotsMenu(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
         uint8 maxSlots = GetShowcaseCountForLevel(acc.level);
         for (uint8 i = 0; i < MAX_SHOWCASE_SLOTS; ++i)
         {
@@ -307,7 +307,7 @@ namespace
     void ShowAtmosphereMenu(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "切换海岛天气", S_ATMOSPHERE, 1);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "切换背景音乐", S_ATMOSPHERE, 2);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT,
@@ -321,95 +321,95 @@ namespace
     }
 }
 
-class MyHomeWorldScript : public WorldScript
+class HomeWorldScript : public WorldScript
 {
 public:
-    MyHomeWorldScript() : WorldScript("MyHomeWorldScript") {}
+    HomeWorldScript() : WorldScript("HomeWorldScript") {}
 
     void OnAfterConfigLoad(bool reload) override
     {
-        sMyHome->LoadConfig();
+        sHomeMgr->LoadConfig();
         if (reload)
         {
-            sMyHome->LoadPositionsFromDB();
-            sMyHome->RefreshAllActiveScenes();
+            sHomeMgr->LoadPositionsFromDB();
+            sHomeMgr->RefreshAllActiveScenes();
         }
     }
 
     void OnStartup() override
     {
-        sMyHome->EnsureTables();
-        sMyHome->LoadPositionsFromDB();
+        sHomeMgr->EnsureTables();
+        sHomeMgr->LoadPositionsFromDB();
     }
 };
 
-class MyHomeGlobalScript : public GlobalScript
+class HomeGlobalScript : public GlobalScript
 {
 public:
-    MyHomeGlobalScript() : GlobalScript("MyHomeGlobalScript") {}
+    HomeGlobalScript() : GlobalScript("HomeGlobalScript") {}
 
     void OnBeforeWorldObjectSetPhaseMask(WorldObject const* worldObject, uint32& /*oldPhaseMask*/, uint32& newPhaseMask, bool& useCombinedPhases, bool& /*update*/) override
     {
-        auto const& cfg = sMyHome->GetConfig();
+        auto const& cfg = sHomeMgr->GetConfig();
         // 注意：GameObject::Create 与 Creature::Create 调用 SetPhaseMask 时 AreaId 为 0，
         // 故此处以 MapId + 家园专用位面号段判定，排除 GM 的 PHASEMASK_ANYWHERE。
-        if (worldObject && worldObject->GetMapId() == cfg.mapId && sMyHome->IsHomePhaseMask(newPhaseMask))
+        if (worldObject && worldObject->GetMapId() == cfg.mapId && sHomeMgr->IsHomePhaseMask(newPhaseMask))
             useCombinedPhases = false;
         else
             useCombinedPhases = true;
     }
 };
 
-class MyHomePlayerScript : public PlayerScript
+class HomePlayerScript : public PlayerScript
 {
 public:
-    MyHomePlayerScript() : PlayerScript("MyHomePlayerScript") {}
+    HomePlayerScript() : PlayerScript("HomePlayerScript") {}
 
     void OnPlayerLogin(Player* player) override
     {
-        if (!player || !sMyHome->GetConfig().enable)
+        if (!player || !sHomeMgr->GetConfig().enable)
             return;
 
-        if (sMyHome->IsHomeArea(player->GetMapId(), player->GetAreaId()))
-            sMyHome->HandlePlayerEnterHome(player);
+        if (sHomeMgr->IsHomeArea(player->GetMapId(), player->GetAreaId()))
+            sHomeMgr->HandlePlayerEnterHome(player);
     }
 
     void OnPlayerUpdateArea(Player* player, uint32 oldArea, uint32 newArea) override
     {
-        if (!player || !sMyHome->GetConfig().enable)
+        if (!player || !sHomeMgr->GetConfig().enable)
             return;
 
-        uint32 homeArea = sMyHome->GetConfig().areaId;
-        bool inHomeMap = (player->GetMapId() == sMyHome->GetConfig().mapId);
+        uint32 homeArea = sHomeMgr->GetConfig().areaId;
+        bool inHomeMap = (player->GetMapId() == sHomeMgr->GetConfig().mapId);
 
         if (inHomeMap && newArea == homeArea)
-            sMyHome->HandlePlayerEnterHome(player);
-        else if (oldArea == homeArea || sMyHome->GetPlayerActiveOwner(player->GetGUID()) != 0)
-            sMyHome->HandlePlayerLeaveHome(player, false);
+            sHomeMgr->HandlePlayerEnterHome(player);
+        else if (oldArea == homeArea || sHomeMgr->GetPlayerActiveOwner(player->GetGUID()) != 0)
+            sHomeMgr->HandlePlayerLeaveHome(player, false);
     }
 
     void OnPlayerMapChanged(Player* player) override
     {
-        if (!player || !sMyHome->GetConfig().enable)
+        if (!player || !sHomeMgr->GetConfig().enable)
             return;
 
-        if (sMyHome->IsHomeArea(player->GetMapId(), player->GetAreaId()))
-            sMyHome->HandlePlayerEnterHome(player);
-        else if (sMyHome->GetPlayerActiveOwner(player->GetGUID()) != 0)
-            sMyHome->HandlePlayerLeaveHome(player, false);
+        if (sHomeMgr->IsHomeArea(player->GetMapId(), player->GetAreaId()))
+            sHomeMgr->HandlePlayerEnterHome(player);
+        else if (sHomeMgr->GetPlayerActiveOwner(player->GetGUID()) != 0)
+            sHomeMgr->HandlePlayerLeaveHome(player, false);
     }
 
     void OnPlayerLogout(Player* player) override
     {
         if (player)
-            sMyHome->HandlePlayerLeaveHome(player, true);
+            sHomeMgr->HandlePlayerLeaveHome(player, true);
     }
 };
 
-class MyHomeStewardScript : public CreatureScript
+class HomeStewardScript : public CreatureScript
 {
 public:
-    MyHomeStewardScript() : CreatureScript("npc_myhome_steward") {}
+    HomeStewardScript() : CreatureScript("npc_home_steward") {}
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
@@ -438,15 +438,15 @@ public:
                 case 4:  ShowPetMenu(player, creature); return true;
                 case 5:  ShowFacilityMenu(player, creature); return true;
                 case 6:  ShowAtmosphereMenu(player, creature); return true;
-                case 90: CloseGossipMenuFor(player); sMyHome->TeleportToHome(player, ownAccId, false); return true;
-                case 91: CloseGossipMenuFor(player); sMyHome->LeaveToHomebind(player); return true;
+                case 90: CloseGossipMenuFor(player); sHomeMgr->TeleportToHome(player, ownAccId, false); return true;
+                case 91: CloseGossipMenuFor(player); sHomeMgr->LeaveToHomebind(player); return true;
                 default: ShowStewardRoot(player, creature); return true;
             }
         }
 
         if (sender == S_UNLOCK_HOME)
         {
-            sMyHome->TryUnlockHome(player, action == 1);
+            sHomeMgr->TryUnlockHome(player, action == 1);
             CloseGossipMenuFor(player);
             return true;
         }
@@ -454,15 +454,15 @@ public:
         if (sender == S_OVERVIEW)
         {
             if (action == 1)
-                sMyHome->TryUpgradeHomeLevel(player);
+                sHomeMgr->TryUpgradeHomeLevel(player);
             ShowOverviewMenu(player, creature);
             return true;
         }
 
         if (sender == S_FARM)
         {
-            if (action == 1) sMyHome->WaterAllPlots(player);
-            else if (action == 2) sMyHome->HarvestAllPlots(player);
+            if (action == 1) sHomeMgr->WaterAllPlots(player);
+            else if (action == 2) sHomeMgr->HarvestAllPlots(player);
             ShowFarmMenu(player, creature);
             return true;
         }
@@ -481,21 +481,21 @@ public:
 
         if (sender == S_BUNDLE_BUY || sender == S_TOKEN_BUY_BUNDLE)
         {
-            sMyHome->ApplyThemeBundle(player, static_cast<uint8>(action), sender == S_TOKEN_BUY_BUNDLE);
+            sHomeMgr->ApplyThemeBundle(player, static_cast<uint8>(action), sender == S_TOKEN_BUY_BUNDLE);
             CloseGossipMenuFor(player);
             return true;
         }
 
         if (sender == S_HOUSE_BUY || sender == S_TOKEN_BUY_HOUSE)
         {
-            sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_HOUSE, static_cast<uint8>(action), 0, sender == S_TOKEN_BUY_HOUSE);
+            sHomeMgr->UnlockAndApplyStyle(player, UNLOCK_CAT_HOUSE, static_cast<uint8>(action), 0, sender == S_TOKEN_BUY_HOUSE);
             CloseGossipMenuFor(player);
             return true;
         }
 
         if (sender == S_FENCE_BUY || sender == S_TOKEN_BUY_FENCE)
         {
-            sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_FENCE, static_cast<uint8>(action), 0, sender == S_TOKEN_BUY_FENCE);
+            sHomeMgr->UnlockAndApplyStyle(player, UNLOCK_CAT_FENCE, static_cast<uint8>(action), 0, sender == S_TOKEN_BUY_FENCE);
             CloseGossipMenuFor(player);
             return true;
         }
@@ -510,9 +510,9 @@ public:
         {
             uint8 slotIdx = static_cast<uint8>(sender - S_DECOR_BUY_BASE);
             if (action == 0)
-                sMyHome->ClearDecorSlot(player, slotIdx);
+                sHomeMgr->ClearDecorSlot(player, slotIdx);
             else
-                sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_DECOR, static_cast<uint8>(action), slotIdx, false);
+                sHomeMgr->UnlockAndApplyStyle(player, UNLOCK_CAT_DECOR, static_cast<uint8>(action), slotIdx, false);
             CloseGossipMenuFor(player);
             return true;
         }
@@ -520,7 +520,7 @@ public:
         if (sender >= S_TOKEN_BUY_DECOR_BASE && sender < S_TOKEN_BUY_DECOR_BASE + MAX_DECOR_SLOTS)
         {
             uint8 slotIdx = static_cast<uint8>(sender - S_TOKEN_BUY_DECOR_BASE);
-            sMyHome->UnlockAndApplyStyle(player, UNLOCK_CAT_DECOR, static_cast<uint8>(action), slotIdx, true);
+            sHomeMgr->UnlockAndApplyStyle(player, UNLOCK_CAT_DECOR, static_cast<uint8>(action), slotIdx, true);
             CloseGossipMenuFor(player);
             return true;
         }
@@ -529,13 +529,13 @@ public:
         {
             if (action == 1)
             {
-                sMyHome->FeedCompanionPet(player);
+                sHomeMgr->FeedCompanionPet(player);
                 CloseGossipMenuFor(player);
                 return true;
             }
             if (action == 2)
             {
-                HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+                HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(ownAccId);
                 for (auto const& p : GetCompanionPresets())
                 {
                     std::string label = p.name;
@@ -550,7 +550,7 @@ public:
             if (action == 3)
             {
                 std::vector<std::pair<uint32, std::string>> pets;
-                sMyHome->ScanPlayerCompanions(player, pets);
+                sHomeMgr->ScanPlayerCompanions(player, pets);
                 if (pets.empty())
                     AddGossipItemFor(player, GOSSIP_ICON_CHAT, "暂未检测到已学小宠物", S_ROOT, 4);
                 else
@@ -572,15 +572,15 @@ public:
 
         if (sender == S_PET_PRESET)
         {
-            HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+            HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(ownAccId);
             for (auto const& p : GetCompanionPresets())
             {
                 if (p.entry == action)
                 {
                     if (acc.companionIntimacy < p.minIntimacy)
-                        sMyHome->SendMsg(player, "好感度不足，每日喂食宠物可提升好感度！");
+                        sHomeMgr->SendMsg(player, "好感度不足，每日喂食宠物可提升好感度！");
                     else
-                        sMyHome->SetCompanionEntry(player, p.entry, p.name);
+                        sHomeMgr->SetCompanionEntry(player, p.entry, p.name);
                     break;
                 }
             }
@@ -590,7 +590,7 @@ public:
 
         if (sender == S_PET_LEARNED)
         {
-            sMyHome->SetCompanionEntry(player, action, "小宠物#" + std::to_string(action));
+            sHomeMgr->SetCompanionEntry(player, action, "小宠物#" + std::to_string(action));
             CloseGossipMenuFor(player);
             return true;
         }
@@ -605,7 +605,7 @@ public:
             uint32 subSender = S_SHOWCASE_SET_BASE + action;
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, "清空此展示位", subSender, 0);
             std::vector<std::pair<uint32, std::string>> mounts;
-            sMyHome->ScanPlayerMounts(player, mounts);
+            sHomeMgr->ScanPlayerMounts(player, mounts);
             size_t limit = std::min<size_t>(mounts.size(), 25);
             for (size_t i = 0; i < limit; ++i)
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, mounts[i].second.empty() ? ("坐骑#" + std::to_string(mounts[i].first)) : mounts[i].second, subSender, mounts[i].first);
@@ -617,7 +617,7 @@ public:
         if (sender >= S_SHOWCASE_SET_BASE && sender < S_SHOWCASE_SET_BASE + MAX_SHOWCASE_SLOTS)
         {
             uint8 slotIdx = static_cast<uint8>(sender - S_SHOWCASE_SET_BASE);
-            sMyHome->SetShowcaseEntry(player, slotIdx, action, action == 0 ? "" : ("坐骑#" + std::to_string(action)));
+            sHomeMgr->SetShowcaseEntry(player, slotIdx, action, action == 0 ? "" : ("坐骑#" + std::to_string(action)));
             CloseGossipMenuFor(player);
             return true;
         }
@@ -630,20 +630,20 @@ public:
                 case 2: CloseGossipMenuFor(player); player->GetSession()->SendShowMailBox(creature->GetGUID()); return true;
                 case 3:
                     player->DurabilityRepairAll(true, 1.0f, false);
-                    sMyHome->SendMsg(player, "已为你全身修理装备。");
+                    sHomeMgr->SendMsg(player, "已为你全身修理装备。");
                     CloseGossipMenuFor(player);
                     return true;
                 case 4:
                     CloseGossipMenuFor(player);
-                    sMyHome->TeleportToHome(player, ownAccId, true);
+                    sHomeMgr->TeleportToHome(player, ownAccId, true);
                     return true;
                 case 5:
                 {
-                    uint32 itemId = sMyHome->GetConfig().hearthstoneItemId;
+                    uint32 itemId = sHomeMgr->GetConfig().hearthstoneItemId;
                     if (player->HasItemCount(itemId, 1, true))
-                        sMyHome->SendMsg(player, "你已经拥有【南海家园传送石】了。");
+                        sHomeMgr->SendMsg(player, "你已经拥有【南海家园传送石】了。");
                     else if (player->AddItem(itemId, 1))
-                        sMyHome->SendMsg(player, "已发放【南海家园传送石】，右键即可随时回家！");
+                        sHomeMgr->SendMsg(player, "已发放【南海家园传送石】，右键即可随时回家！");
                     CloseGossipMenuFor(player);
                     return true;
                 }
@@ -671,16 +671,16 @@ public:
             }
             if (action == 3)
             {
-                HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+                HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(ownAccId);
                 acc.allowVisit = !acc.allowVisit;
-                sMyHome->SaveAccount(acc);
-                sMyHome->SendMsg(player, std::string("已将好友串门权限设为：") + (acc.allowVisit ? "开放" : "关闭"));
+                sHomeMgr->SaveAccount(acc);
+                sHomeMgr->SendMsg(player, std::string("已将好友串门权限设为：") + (acc.allowVisit ? "开放" : "关闭"));
                 ShowAtmosphereMenu(player, creature);
                 return true;
             }
             if (action == 4)
             {
-                sMyHome->ClaimDailyTaskReward(player);
+                sHomeMgr->ClaimDailyTaskReward(player);
                 ShowAtmosphereMenu(player, creature);
                 return true;
             }
@@ -688,20 +688,20 @@ public:
 
         if (sender == S_WEATHER)
         {
-            HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+            HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(ownAccId);
             acc.weatherId = action;
-            sMyHome->SaveAccount(acc);
-            sMyHome->ApplyWeather(player, action);
+            sHomeMgr->SaveAccount(acc);
+            sHomeMgr->ApplyWeather(player, action);
             CloseGossipMenuFor(player);
             return true;
         }
 
         if (sender == S_MUSIC)
         {
-            HomeAccountData& acc = sMyHome->GetOrLoadAccount(ownAccId);
+            HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(ownAccId);
             acc.musicId = action;
-            sMyHome->SaveAccount(acc);
-            sMyHome->ApplyMusic(player, action);
+            sHomeMgr->SaveAccount(acc);
+            sHomeMgr->ApplyMusic(player, action);
             CloseGossipMenuFor(player);
             return true;
         }
@@ -711,10 +711,10 @@ public:
     }
 };
 
-class MyHomePlotScript : public GameObjectScript
+class HomePlotScript : public GameObjectScript
 {
 public:
-    MyHomePlotScript() : GameObjectScript("go_myhome_plot") {}
+    HomePlotScript() : GameObjectScript("go_home_plot") {}
 
     bool OnGossipHello(Player* player, GameObject* go) override
     {
@@ -723,22 +723,22 @@ public:
 
         uint32 ownerAccId = 0;
         uint8 slotId = 0;
-        if (!sMyHome->FindPlotByGameObject(go->GetGUID(), ownerAccId, slotId))
+        if (!sHomeMgr->FindPlotByGameObject(go->GetGUID(), ownerAccId, slotId))
             return false;
 
         ClearGossipMenuFor(player);
         uint32 callerAccId = player->GetSession()->GetAccountId();
         bool isOwner = (callerAccId == ownerAccId);
-        HomeAccountData& ownerAcc = sMyHome->GetOrLoadAccount(ownerAccId);
+        HomeAccountData& ownerAcc = sHomeMgr->GetOrLoadAccount(ownerAccId);
 
         auto pit = ownerAcc.plots.find(slotId);
         if (pit != ownerAcc.plots.end())
         {
             time_t now = std::time(nullptr);
-            if (sMyHome->EvaluatePlotGrowth(pit->second, now))
+            if (sHomeMgr->EvaluatePlotGrowth(pit->second, now))
             {
-                sMyHome->SavePlot(pit->second);
-                sMyHome->RefreshPlotCropVisual(ownerAccId, slotId, player->GetMap());
+                sHomeMgr->SavePlot(pit->second);
+                sHomeMgr->RefreshPlotCropVisual(ownerAccId, slotId, player->GetMap());
             }
 
             HomePlotData const& plot = pit->second;
@@ -761,7 +761,7 @@ public:
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "铲除枯萎的【" + cropName + "】", S_PLOT_ACTION, 4);
             else
             {
-                std::string remain = sMyHome->FormatRemainingTime(sMyHome->GetPlotRemainingSeconds(plot, now));
+                std::string remain = sHomeMgr->FormatRemainingTime(sHomeMgr->GetPlotRemainingSeconds(plot, now));
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, cropName + " · 剩余 " + remain, S_PLOT_ACTION, 0);
                 if (!plot.watered)
                     AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "浇水加速（缩短 25% 时间）", S_PLOT_ACTION, 1);
@@ -796,19 +796,19 @@ public:
         CloseGossipMenuFor(player);
         uint32 ownerAccId = 0;
         uint8 slotId = 0;
-        if (!sMyHome->FindPlotByGameObject(go->GetGUID(), ownerAccId, slotId))
+        if (!sHomeMgr->FindPlotByGameObject(go->GetGUID(), ownerAccId, slotId))
             return false;
 
         if (sender == S_PLOT_PLANT)
-            sMyHome->PlantCrop(player, slotId, static_cast<uint8>(action));
+            sHomeMgr->PlantCrop(player, slotId, static_cast<uint8>(action));
         else if (sender == S_PLOT_ACTION)
         {
             switch (action)
             {
-                case 1: sMyHome->WaterPlot(player, ownerAccId, slotId); break;
-                case 2: sMyHome->WaterPlot(player, ownerAccId, slotId); break;
-                case 3: sMyHome->HarvestPlot(player, slotId); break;
-                case 4: sMyHome->ClearWitheredPlot(player, slotId); break;
+                case 1: sHomeMgr->WaterPlot(player, ownerAccId, slotId); break;
+                case 2: sHomeMgr->WaterPlot(player, ownerAccId, slotId); break;
+                case 3: sHomeMgr->HarvestPlot(player, slotId); break;
+                case 4: sHomeMgr->ClearWitheredPlot(player, slotId); break;
                 default: break;
             }
         }
@@ -816,33 +816,33 @@ public:
     }
 };
 
-class MyHomeFerryScript : public GameObjectScript
+class HomeFerryScript : public GameObjectScript
 {
 public:
-    MyHomeFerryScript() : GameObjectScript("go_myhome_ferry") {}
+    HomeFerryScript() : GameObjectScript("go_home_ferry") {}
 
     bool OnGossipHello(Player* player, GameObject* go) override
     {
         if (!player || !go)
             return false;
 
-        uint32 ownerAccId = sMyHome->GetPlayerActiveOwner(player->GetGUID());
+        uint32 ownerAccId = sHomeMgr->GetPlayerActiveOwner(player->GetGUID());
         if (ownerAccId == 0)
             return false;
 
-        HomePos mainPos = sMyHome->GetAnchorPos("main");
-        HomePos subPos = sMyHome->GetAnchorPos("sub");
+        HomePos mainPos = sHomeMgr->GetAnchorPos("main");
+        HomePos subPos = sHomeMgr->GetAnchorPos("sub");
         bool goToSub = go->GetDistance(mainPos.x, mainPos.y, mainPos.z) < go->GetDistance(subPos.x, subPos.y, subPos.z);
 
-        sMyHome->TeleportToHome(player, ownerAccId, goToSub);
+        sHomeMgr->TeleportToHome(player, ownerAccId, goToSub);
         return true;
     }
 };
 
-class MyHomeBeachLootScript : public GameObjectScript
+class HomeBeachLootScript : public GameObjectScript
 {
 public:
-    MyHomeBeachLootScript() : GameObjectScript("go_myhome_beach_loot") {}
+    HomeBeachLootScript() : GameObjectScript("go_home_beach_loot") {}
 
     bool OnGossipHello(Player* player, GameObject* go) override
     {
@@ -851,24 +851,24 @@ public:
 
         uint32 ownerAccId = 0;
         uint8 idx = 0;
-        if (!sMyHome->FindBeachNodeByGameObject(go->GetGUID(), ownerAccId, idx))
+        if (!sHomeMgr->FindBeachNodeByGameObject(go->GetGUID(), ownerAccId, idx))
             return false;
 
         if (player->GetSession()->GetAccountId() != ownerAccId)
         {
-            sMyHome->SendMsg(player, "只有房主可以拾取海滩赶海宝藏。");
+            sHomeMgr->SendMsg(player, "只有房主可以拾取海滩赶海宝藏。");
             return true;
         }
 
-        sMyHome->LootBeachNode(player, idx, go);
+        sHomeMgr->LootBeachNode(player, idx, go);
         return true;
     }
 };
 
-class MyHomePetScript : public CreatureScript
+class HomePetScript : public CreatureScript
 {
 public:
-    MyHomePetScript() : CreatureScript("npc_myhome_pet") {}
+    HomePetScript() : CreatureScript("npc_home_pet") {}
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
@@ -884,13 +884,13 @@ public:
     {
         CloseGossipMenuFor(player);
         if (sender == S_COMPANION_FEED && action == 1)
-            sMyHome->FeedCompanionPet(player);
+            sHomeMgr->FeedCompanionPet(player);
         return true;
     }
 
-    struct MyHomePetAI : public ScriptedAI
+    struct HomePetAI : public ScriptedAI
     {
-        MyHomePetAI(Creature* c) : ScriptedAI(c) {}
+        HomePetAI(Creature* c) : ScriptedAI(c) {}
 
         void Reset() override
         {
@@ -902,14 +902,14 @@ public:
 
     CreatureAI* GetAI(Creature* creature) const override
     {
-        return new MyHomePetAI(creature);
+        return new HomePetAI(creature);
     }
 };
 
-class MyHomePastureScript : public CreatureScript
+class HomePastureScript : public CreatureScript
 {
 public:
-    MyHomePastureScript() : CreatureScript("npc_myhome_pasture") {}
+    HomePastureScript() : CreatureScript("npc_home_pasture") {}
 
     bool OnGossipHello(Player* player, Creature* creature) override
     {
@@ -918,42 +918,42 @@ public:
 
         uint32 ownerAccId = 0;
         uint8 idx = 0;
-        if (!sMyHome->FindPastureByCreature(creature->GetGUID(), ownerAccId, idx))
+        if (!sHomeMgr->FindPastureByCreature(creature->GetGUID(), ownerAccId, idx))
             return false;
 
         if (player->GetSession()->GetAccountId() != ownerAccId)
         {
-            sMyHome->SendMsg(player, "这是房主饲养的牧场动物。");
+            sHomeMgr->SendMsg(player, "这是房主饲养的牧场动物。");
             return true;
         }
 
-        sMyHome->FeedPastureAnimal(player, idx);
+        sHomeMgr->FeedPastureAnimal(player, idx);
         return true;
     }
 };
 
-class MyHomeHearthItemScript : public ItemScript
+class HomeHearthItemScript : public ItemScript
 {
 public:
-    MyHomeHearthItemScript() : ItemScript("item_myhome_hearthstone") {}
+    HomeHearthItemScript() : ItemScript("item_home_hearthstone") {}
 
     bool OnUse(Player* player, Item* /*item*/, SpellCastTargets const& /*targets*/) override
     {
         if (!player)
             return true;
-        sMyHome->TeleportToHome(player, player->GetSession()->GetAccountId(), false);
+        sHomeMgr->TeleportToHome(player, player->GetSession()->GetAccountId(), false);
         return true;
     }
 };
 
-class MyHomeCommandScript : public CommandScript
+class HomeCommandScript : public CommandScript
 {
 public:
-    MyHomeCommandScript() : CommandScript("myhome_commandscript") {}
+    HomeCommandScript() : CommandScript("home_commandscript") {}
 
     ChatCommandTable GetCommands() const override
     {
-        static ChatCommandTable myhomeSubTable =
+        static ChatCommandTable homeSubTable =
         {
             { "go",     HandleGoCommand,     SEC_PLAYER,     Console::No },
             { "sub",    HandleSubCommand,    SEC_PLAYER,     Console::No },
@@ -969,7 +969,7 @@ public:
 
         static ChatCommandTable commandTable =
         {
-            { "myhome", myhomeSubTable }
+            { "home", homeSubTable }
         };
         return commandTable;
     }
@@ -977,27 +977,27 @@ public:
     static bool HandleGoCommand(ChatHandler* handler)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        return sMyHome->TeleportToHome(player, player->GetSession()->GetAccountId(), false);
+        return sHomeMgr->TeleportToHome(player, player->GetSession()->GetAccountId(), false);
     }
 
     static bool HandleSubCommand(ChatHandler* handler)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        return sMyHome->TeleportToHome(player, player->GetSession()->GetAccountId(), true);
+        return sHomeMgr->TeleportToHome(player, player->GetSession()->GetAccountId(), true);
     }
 
     static bool HandleLeaveCommand(ChatHandler* handler)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        return sMyHome->LeaveToHomebind(player);
+        return sHomeMgr->LeaveToHomebind(player);
     }
 
     static bool HandleVisitCommand(ChatHandler* handler, std::string const& targetName)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        if (!sMyHome->GetConfig().enableVisit && !player->IsGameMaster())
+        if (!sHomeMgr->GetConfig().enableVisit && !player->IsGameMaster())
         {
-            sMyHome->SendMsg(player, "当前服务器已关闭好友串门功能。");
+            sHomeMgr->SendMsg(player, "当前服务器已关闭好友串门功能。");
             return true;
         }
 
@@ -1009,45 +1009,45 @@ public:
 
         if (targetAccId == 0)
         {
-            sMyHome->SendMsg(player, "未找到名为 [" + targetName + "] 的角色。");
+            sHomeMgr->SendMsg(player, "未找到名为 [" + targetName + "] 的角色。");
             return true;
         }
 
-        HomeAccountData& targetAcc = sMyHome->GetOrLoadAccount(targetAccId);
+        HomeAccountData& targetAcc = sHomeMgr->GetOrLoadAccount(targetAccId);
         if (!targetAcc.allowVisit && !player->IsGameMaster() && targetAccId != player->GetSession()->GetAccountId())
         {
-            sMyHome->SendMsg(player, "对方已关闭好友串门权限。");
+            sHomeMgr->SendMsg(player, "对方已关闭好友串门权限。");
             return true;
         }
 
-        sMyHome->TeleportToHome(player, targetAccId, false);
+        sHomeMgr->TeleportToHome(player, targetAccId, false);
         return true;
     }
 
     static bool HandleOpenCommand(ChatHandler* handler)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
         acc.allowVisit = true;
-        sMyHome->SaveAccount(acc);
-        sMyHome->SendMsg(player, "已开放好友串门（好友可输入 .myhome visit " + player->GetName() + " 参观）。");
+        sHomeMgr->SaveAccount(acc);
+        sHomeMgr->SendMsg(player, "已开放好友串门（好友可输入 .home visit " + player->GetName() + " 参观）。");
         return true;
     }
 
     static bool HandleCloseCommand(ChatHandler* handler)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
         acc.allowVisit = false;
-        sMyHome->SaveAccount(acc);
-        sMyHome->SendMsg(player, "已关闭好友串门权限。");
+        sHomeMgr->SaveAccount(acc);
+        sHomeMgr->SendMsg(player, "已关闭好友串门权限。");
         return true;
     }
 
     static bool HandleInfoCommand(ChatHandler* handler)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        HomeAccountData& acc = sMyHome->GetOrLoadAccount(player->GetSession()->GetAccountId());
+        HomeAccountData& acc = sHomeMgr->GetOrLoadAccount(player->GetSession()->GetAccountId());
         std::ostringstream oss;
         oss << "等级 Lv." << static_cast<uint32>(acc.level)
             << " | 家园币 " << acc.coins
@@ -1055,48 +1055,48 @@ public:
             << " | 宠物好感 " << acc.companionIntimacy
             << " | 串门:" << (acc.allowVisit ? "开" : "关")
             << " | 当前相位:" << player->GetPhaseMask();
-        sMyHome->SendMsg(player, oss.str());
+        sHomeMgr->SendMsg(player, oss.str());
         return true;
     }
 
     static bool HandleSetPosCommand(ChatHandler* handler, std::string const& key)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        if (!MyHomeMgr::IsValidPosKey(key))
+        if (!HomeMgr::IsValidPosKey(key))
         {
-            sMyHome->SendMsg(player, "无效锚点名称！可用：main, sub, steward, house, farm, fence, ferry1, ferry2, stable, pasture, dummy, beach, fish");
+            sHomeMgr->SendMsg(player, "无效锚点名称！可用：main, sub, steward, house, farm, fence, ferry1, ferry2, stable, pasture, dummy, beach, fish");
             return true;
         }
 
         HomePos pos = { player->GetMapId(), player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation() };
-        sMyHome->SavePosition(key, pos);
-        sMyHome->RefreshAllActiveScenes();
-        sMyHome->SendMsg(player, "已保存锚点 [" + key + "] 并刷新所有激活家园场景！");
+        sHomeMgr->SavePosition(key, pos);
+        sHomeMgr->RefreshAllActiveScenes();
+        sHomeMgr->SendMsg(player, "已保存锚点 [" + key + "] 并刷新所有激活家园场景！");
         return true;
     }
 
     static bool HandleReloadCommand(ChatHandler* handler)
     {
         Player* player = handler->GetSession()->GetPlayer();
-        sMyHome->LoadConfig();
-        sMyHome->LoadPositionsFromDB();
-        sMyHome->RefreshAllActiveScenes();
-        sMyHome->SendMsg(player, "已重新加载 mod-myhome 配置与锚点并刷新在线家园。");
+        sHomeMgr->LoadConfig();
+        sHomeMgr->LoadPositionsFromDB();
+        sHomeMgr->RefreshAllActiveScenes();
+        sHomeMgr->SendMsg(player, "已重新加载 mod-home 配置与锚点并刷新在线家园。");
         return true;
     }
 };
 
-void AddModMyHomeScripts()
+void AddModHomeScripts()
 {
-    new MyHomeWorldScript();
-    new MyHomeGlobalScript();
-    new MyHomePlayerScript();
-    new MyHomeStewardScript();
-    new MyHomePlotScript();
-    new MyHomeFerryScript();
-    new MyHomeBeachLootScript();
-    new MyHomePetScript();
-    new MyHomePastureScript();
-    new MyHomeHearthItemScript();
-    new MyHomeCommandScript();
+    new HomeWorldScript();
+    new HomeGlobalScript();
+    new HomePlayerScript();
+    new HomeStewardScript();
+    new HomePlotScript();
+    new HomeFerryScript();
+    new HomeBeachLootScript();
+    new HomePetScript();
+    new HomePastureScript();
+    new HomeHearthItemScript();
+    new HomeCommandScript();
 }

@@ -1,90 +1,90 @@
 # ==============================================================================
-# mod-myhome 南海双岛个人家园模块配置文件
-# 将此文件复制为服务器配置目录下的 mod-myhome.conf 后生效
+# mod-home 南海双岛个人家园模块配置文件
+# 将此文件复制为服务器配置目录下的 mod-home.conf 后生效
 # ==============================================================================
 
 [worldserver]
 
 # 是否启用个人家园模块 (1=启用, 0=禁用)
-MyHome.Enable = 1
+Home.Enable = 1
 
 # 家园所在地图ID与区域ID（默认 Map 1 卡利姆多, Area 2317 南海双岛）
-MyHome.MapId = 1
-MyHome.AreaId = 2317
+Home.MapId = 1
+Home.AreaId = 2317
 
 # 独立位面起始编号（关闭 useCombinedPhases 后，实际位面 = PhaseBase + account_id）
 # 必须远大于原版任务位面并小于 0xFFFFFFFF，避免离开家园时与 PHASEMASK_NORMAL(1) 冲突
-MyHome.PhaseBase = 1000000000
+Home.PhaseBase = 1000000000
 
 # ==============================================================================
 # 激活与付费代币设置（账号共享）
 # ==============================================================================
 
 # 是否需要付费/满足条件后才激活家园 (0=首次进岛免费自动开启, 1=需与管家对话激活)
-MyHome.RequireUnlock = 0
+Home.RequireUnlock = 0
 
 # 激活家园所需的最低角色等级（仅 RequireUnlock = 1 时生效）
-MyHome.RequireMinLevel = 1
+Home.RequireMinLevel = 1
 
 # 激活家园所需金币（仅 RequireUnlock = 1 时生效）
-MyHome.UnlockCostGold = 100
+Home.UnlockCostGold = 100
 
 # 付费代币物品ID（0=关闭代币支付，仅使用游戏内金币/家园币）
 # 填写自定义代币物品ID后，玩家可在管家处使用代币一键解锁家园/房屋套装/单个外观
-MyHome.PaidTokenItemId = 0
+Home.PaidTokenItemId = 0
 
 # 使用代币激活家园的数量（仅 RequireUnlock = 1 且 PaidTokenItemId > 0 时生效）
-MyHome.UnlockTokenCost = 0
+Home.UnlockTokenCost = 0
 
 # ==============================================================================
 # 南海双岛默认坐标（强烈建议进游戏用 GM 命令一键校准，会保存到数据库覆盖此处）
-#   .myhome setpos main      主岛落脚点
-#   .myhome setpos sub       副岛落脚点
+#   .home setpos main      主岛落脚点
+#   .home setpos sub       副岛落脚点
 #   其余可选锚点: steward, house, farm, fence, ferry1, ferry2, stable, pasture, dummy, beach, fish
 # ==============================================================================
-MyHome.MainIsland.X = -11850.0
-MyHome.MainIsland.Y = -4550.0
-MyHome.MainIsland.Z = 15.0
-MyHome.MainIsland.O = 0.0
+Home.MainIsland.X = -11850.0
+Home.MainIsland.Y = -4550.0
+Home.MainIsland.Z = 15.0
+Home.MainIsland.O = 0.0
 
-MyHome.SubIsland.X = -11720.0
-MyHome.SubIsland.Y = -4680.0
-MyHome.SubIsland.Z = 15.0
-MyHome.SubIsland.O = 0.0
+Home.SubIsland.X = -11720.0
+Home.SubIsland.Y = -4680.0
+Home.SubIsland.Z = 15.0
+Home.SubIsland.O = 0.0
 
 # ==============================================================================
 # 玩法数值与原版设施 Entry ID
 # ==============================================================================
 
 # 作物成熟后多少小时未收获会枯萎（0=永不枯萎）
-MyHome.WitherHours = 48
+Home.WitherHours = 48
 
 # 副岛（赶海+私家渔场）解锁所需家园等级 (1-5)
-MyHome.SubIslandUnlockLevel = 3
+Home.SubIslandUnlockLevel = 3
 
 # 每日喂食伴侣宠物赠送的有益祝福法术ID（0=不施放，默认 48161 真言术：韧）
-MyHome.CompanionBuffSpellId = 48161
+Home.CompanionBuffSpellId = 48161
 
 # 南海家园传送石物品ID
-MyHome.HearthstoneItemId = 405450
+Home.HearthstoneItemId = 405450
 
 # 原生 3.3.5a 设施 Entry ID（可按你的 world 库实际 ID 调整）
-MyHome.Facility.MailboxEntry = 144129
-MyHome.Facility.CampfireEntry = 144180
-MyHome.Facility.AnvilEntry = 192628
-MyHome.Facility.ForgeEntry = 144133
-MyHome.Facility.DummyNormalEntry = 31144
-MyHome.Facility.DummyBossEntry = 31146
-MyHome.Facility.FishSchool1Entry = 180683
-MyHome.Facility.FishSchool2Entry = 180751
+Home.Facility.MailboxEntry = 144129
+Home.Facility.CampfireEntry = 144180
+Home.Facility.AnvilEntry = 192628
+Home.Facility.ForgeEntry = 144133
+Home.Facility.DummyNormalEntry = 31144
+Home.Facility.DummyBossEntry = 31146
+Home.Facility.FishSchool1Entry = 180683
+Home.Facility.FishSchool2Entry = 180751
 
 # ==============================================================================
 # 功能模块开关 (1=开启, 0=关闭)
 # ==============================================================================
-MyHome.EnableFacilities = 1
-MyHome.EnablePasture = 1
-MyHome.EnableBeachLoot = 1
-MyHome.EnableShowcase = 1
-MyHome.EnableWeatherMusic = 1
-MyHome.EnableVisit = 1
-MyHome.DebugLog = 0
+Home.EnableFacilities = 1
+Home.EnablePasture = 1
+Home.EnableBeachLoot = 1
+Home.EnableShowcase = 1
+Home.EnableWeatherMusic = 1
+Home.EnableVisit = 1
+Home.DebugLog = 0

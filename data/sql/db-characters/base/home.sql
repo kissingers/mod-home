@@ -1,4 +1,4 @@
--- mod-myhome 角色库表（账号共享结构）
+-- mod-home 角色库表（账号共享结构）
 -- 模块启动时也会通过 EnsureTables() 自动幂等建表，手动导入同样安全。
 
 CREATE TABLE IF NOT EXISTS `模块_家园_账号信息` (

@@ -1,4 +1,4 @@
-#include "MyHomeMgr.h"
+#include "HomeMgr.h"
 #include "Chat.h"
 #include "Config.h"
 #include "Creature.h"
@@ -25,7 +25,7 @@
 #include <cstdlib>
 #include <sstream>
 
-using namespace MyHome;
+using namespace Home;
 
 namespace
 {
@@ -56,13 +56,13 @@ namespace
     }
 }
 
-MyHomeMgr* MyHomeMgr::instance()
+HomeMgr* HomeMgr::instance()
 {
-    static MyHomeMgr inst;
+    static HomeMgr inst;
     return &inst;
 }
 
-bool MyHomeMgr::IsValidPosKey(std::string const& key)
+bool HomeMgr::IsValidPosKey(std::string const& key)
 {
     for (char const* k : VALID_POS_KEYS)
         if (key == k)
@@ -70,58 +70,58 @@ bool MyHomeMgr::IsValidPosKey(std::string const& key)
     return false;
 }
 
-void MyHomeMgr::LoadConfig()
+void HomeMgr::LoadConfig()
 {
-    _config.enable               = sConfigMgr->GetOption<bool>("MyHome.Enable", true);
-    _config.mapId                = sConfigMgr->GetOption<uint32>("MyHome.MapId", 1);
-    _config.areaId               = sConfigMgr->GetOption<uint32>("MyHome.AreaId", 2317);
-    _config.phaseBase            = sConfigMgr->GetOption<uint32>("MyHome.PhaseBase", 1000000000);
+    _config.enable               = sConfigMgr->GetOption<bool>("Home.Enable", true);
+    _config.mapId                = sConfigMgr->GetOption<uint32>("Home.MapId", 1);
+    _config.areaId               = sConfigMgr->GetOption<uint32>("Home.AreaId", 2317);
+    _config.phaseBase            = sConfigMgr->GetOption<uint32>("Home.PhaseBase", 1000000000);
 
-    _config.requireUnlock        = sConfigMgr->GetOption<bool>("MyHome.RequireUnlock", false);
-    _config.requireMinLevel      = static_cast<uint8>(sConfigMgr->GetOption<uint32>("MyHome.RequireMinLevel", 1));
-    _config.unlockCostGold       = sConfigMgr->GetOption<uint32>("MyHome.UnlockCostGold", 100);
-    _config.paidTokenItemId      = sConfigMgr->GetOption<uint32>("MyHome.PaidTokenItemId", 0);
-    _config.unlockTokenCost      = sConfigMgr->GetOption<uint32>("MyHome.UnlockTokenCost", 0);
+    _config.requireUnlock        = sConfigMgr->GetOption<bool>("Home.RequireUnlock", false);
+    _config.requireMinLevel      = static_cast<uint8>(sConfigMgr->GetOption<uint32>("Home.RequireMinLevel", 1));
+    _config.unlockCostGold       = sConfigMgr->GetOption<uint32>("Home.UnlockCostGold", 100);
+    _config.paidTokenItemId      = sConfigMgr->GetOption<uint32>("Home.PaidTokenItemId", 0);
+    _config.unlockTokenCost      = sConfigMgr->GetOption<uint32>("Home.UnlockTokenCost", 0);
 
     _config.mainIslandPos.mapId  = _config.mapId;
-    _config.mainIslandPos.x      = sConfigMgr->GetOption<float>("MyHome.MainIsland.X", -11850.0f);
-    _config.mainIslandPos.y      = sConfigMgr->GetOption<float>("MyHome.MainIsland.Y", -4550.0f);
-    _config.mainIslandPos.z      = sConfigMgr->GetOption<float>("MyHome.MainIsland.Z", 15.0f);
-    _config.mainIslandPos.o      = sConfigMgr->GetOption<float>("MyHome.MainIsland.O", 0.0f);
+    _config.mainIslandPos.x      = sConfigMgr->GetOption<float>("Home.MainIsland.X", -11850.0f);
+    _config.mainIslandPos.y      = sConfigMgr->GetOption<float>("Home.MainIsland.Y", -4550.0f);
+    _config.mainIslandPos.z      = sConfigMgr->GetOption<float>("Home.MainIsland.Z", 15.0f);
+    _config.mainIslandPos.o      = sConfigMgr->GetOption<float>("Home.MainIsland.O", 0.0f);
 
     _config.subIslandPos.mapId   = _config.mapId;
-    _config.subIslandPos.x       = sConfigMgr->GetOption<float>("MyHome.SubIsland.X", -11720.0f);
-    _config.subIslandPos.y       = sConfigMgr->GetOption<float>("MyHome.SubIsland.Y", -4680.0f);
-    _config.subIslandPos.z       = sConfigMgr->GetOption<float>("MyHome.SubIsland.Z", 15.0f);
-    _config.subIslandPos.o       = sConfigMgr->GetOption<float>("MyHome.SubIsland.O", 0.0f);
+    _config.subIslandPos.x       = sConfigMgr->GetOption<float>("Home.SubIsland.X", -11720.0f);
+    _config.subIslandPos.y       = sConfigMgr->GetOption<float>("Home.SubIsland.Y", -4680.0f);
+    _config.subIslandPos.z       = sConfigMgr->GetOption<float>("Home.SubIsland.Z", 15.0f);
+    _config.subIslandPos.o       = sConfigMgr->GetOption<float>("Home.SubIsland.O", 0.0f);
 
-    _config.witherHours          = sConfigMgr->GetOption<uint32>("MyHome.WitherHours", 48);
-    _config.subIslandUnlockLevel = static_cast<uint8>(std::clamp<uint32>(sConfigMgr->GetOption<uint32>("MyHome.SubIslandUnlockLevel", 3), 1, MAX_HOME_LEVEL));
-    _config.companionBuffSpellId = sConfigMgr->GetOption<uint32>("MyHome.CompanionBuffSpellId", 48161);
-    _config.hearthstoneItemId    = sConfigMgr->GetOption<uint32>("MyHome.HearthstoneItemId", ITEM_MYHOME_HEARTHSTONE);
+    _config.witherHours          = sConfigMgr->GetOption<uint32>("Home.WitherHours", 48);
+    _config.subIslandUnlockLevel = static_cast<uint8>(std::clamp<uint32>(sConfigMgr->GetOption<uint32>("Home.SubIslandUnlockLevel", 3), 1, MAX_HOME_LEVEL));
+    _config.companionBuffSpellId = sConfigMgr->GetOption<uint32>("Home.CompanionBuffSpellId", 48161);
+    _config.hearthstoneItemId    = sConfigMgr->GetOption<uint32>("Home.HearthstoneItemId", ITEM_HOME_HEARTHSTONE);
 
-    _config.goMailboxEntry       = sConfigMgr->GetOption<uint32>("MyHome.Facility.MailboxEntry", 144129);
-    _config.goCampfireEntry      = sConfigMgr->GetOption<uint32>("MyHome.Facility.CampfireEntry", 144180);
-    _config.goAnvilEntry         = sConfigMgr->GetOption<uint32>("MyHome.Facility.AnvilEntry", 192628);
-    _config.goForgeEntry         = sConfigMgr->GetOption<uint32>("MyHome.Facility.ForgeEntry", 144133);
-    _config.npcDummyNormalEntry  = sConfigMgr->GetOption<uint32>("MyHome.Facility.DummyNormalEntry", 31144);
-    _config.npcDummyBossEntry    = sConfigMgr->GetOption<uint32>("MyHome.Facility.DummyBossEntry", 31146);
-    _config.goFishSchool1Entry   = sConfigMgr->GetOption<uint32>("MyHome.Facility.FishSchool1Entry", 180683);
-    _config.goFishSchool2Entry   = sConfigMgr->GetOption<uint32>("MyHome.Facility.FishSchool2Entry", 180751);
+    _config.goMailboxEntry       = sConfigMgr->GetOption<uint32>("Home.Facility.MailboxEntry", 144129);
+    _config.goCampfireEntry      = sConfigMgr->GetOption<uint32>("Home.Facility.CampfireEntry", 144180);
+    _config.goAnvilEntry         = sConfigMgr->GetOption<uint32>("Home.Facility.AnvilEntry", 192628);
+    _config.goForgeEntry         = sConfigMgr->GetOption<uint32>("Home.Facility.ForgeEntry", 144133);
+    _config.npcDummyNormalEntry  = sConfigMgr->GetOption<uint32>("Home.Facility.DummyNormalEntry", 31144);
+    _config.npcDummyBossEntry    = sConfigMgr->GetOption<uint32>("Home.Facility.DummyBossEntry", 31146);
+    _config.goFishSchool1Entry   = sConfigMgr->GetOption<uint32>("Home.Facility.FishSchool1Entry", 180683);
+    _config.goFishSchool2Entry   = sConfigMgr->GetOption<uint32>("Home.Facility.FishSchool2Entry", 180751);
 
-    _config.enableFacilities     = sConfigMgr->GetOption<bool>("MyHome.EnableFacilities", true);
-    _config.enablePasture        = sConfigMgr->GetOption<bool>("MyHome.EnablePasture", true);
-    _config.enableBeachLoot      = sConfigMgr->GetOption<bool>("MyHome.EnableBeachLoot", true);
-    _config.enableShowcase       = sConfigMgr->GetOption<bool>("MyHome.EnableShowcase", true);
-    _config.enableWeatherMusic   = sConfigMgr->GetOption<bool>("MyHome.EnableWeatherMusic", true);
-    _config.enableVisit          = sConfigMgr->GetOption<bool>("MyHome.EnableVisit", true);
-    _config.debugLog             = sConfigMgr->GetOption<bool>("MyHome.DebugLog", false);
+    _config.enableFacilities     = sConfigMgr->GetOption<bool>("Home.EnableFacilities", true);
+    _config.enablePasture        = sConfigMgr->GetOption<bool>("Home.EnablePasture", true);
+    _config.enableBeachLoot      = sConfigMgr->GetOption<bool>("Home.EnableBeachLoot", true);
+    _config.enableShowcase       = sConfigMgr->GetOption<bool>("Home.EnableShowcase", true);
+    _config.enableWeatherMusic   = sConfigMgr->GetOption<bool>("Home.EnableWeatherMusic", true);
+    _config.enableVisit          = sConfigMgr->GetOption<bool>("Home.EnableVisit", true);
+    _config.debugLog             = sConfigMgr->GetOption<bool>("Home.DebugLog", false);
 
     if (_config.phaseBase < 100000)
         _config.phaseBase = 1000000000;
 }
 
-void MyHomeMgr::EnsureTables()
+void HomeMgr::EnsureTables()
 {
     CharacterDatabase.Execute(R"(
         CREATE TABLE IF NOT EXISTS `模块_家园_账号信息` (
@@ -184,7 +184,7 @@ void MyHomeMgr::EnsureTables()
     )");
 }
 
-void MyHomeMgr::LoadPositionsFromDB()
+void HomeMgr::LoadPositionsFromDB()
 {
     _positions.clear();
     QueryResult res = CharacterDatabase.Query("SELECT `锚点名称`, `map_id`, `x`, `y`, `z`, `o` FROM `模块_家园_坐标锚点`");
@@ -205,7 +205,7 @@ void MyHomeMgr::LoadPositionsFromDB()
     } while (res->NextRow());
 }
 
-void MyHomeMgr::SavePosition(std::string const& key, HomePos const& pos)
+void HomeMgr::SavePosition(std::string const& key, HomePos const& pos)
 {
     if (!IsValidPosKey(key))
         return;
@@ -217,7 +217,7 @@ void MyHomeMgr::SavePosition(std::string const& key, HomePos const& pos)
     CharacterDatabase.Execute(oss.str());
 }
 
-HomePos MyHomeMgr::GetAnchorPos(std::string const& key) const
+HomePos HomeMgr::GetAnchorPos(std::string const& key) const
 {
     auto it = _positions.find(key);
     if (it != _positions.end())
@@ -249,13 +249,13 @@ HomePos MyHomeMgr::GetAnchorPos(std::string const& key) const
     return mainBase;
 }
 
-uint32 MyHomeMgr::GetCurrentDayIndex() const
+uint32 HomeMgr::GetCurrentDayIndex() const
 {
     // 按 UTC+8（北京时间）自然日切换
     return static_cast<uint32>((std::time(nullptr) + 8 * 3600) / 86400);
 }
 
-void MyHomeMgr::CheckDailyReset(HomeAccountData& acc)
+void HomeMgr::CheckDailyReset(HomeAccountData& acc)
 {
     uint32 today = GetCurrentDayIndex();
     if (acc.dailyResetDay == today)
@@ -271,7 +271,7 @@ void MyHomeMgr::CheckDailyReset(HomeAccountData& acc)
     SaveAccount(acc);
 }
 
-HomeAccountData& MyHomeMgr::GetOrLoadAccount(uint32 accountId)
+HomeAccountData& HomeMgr::GetOrLoadAccount(uint32 accountId)
 {
     auto it = _accounts.find(accountId);
     if (it != _accounts.end())
@@ -370,7 +370,7 @@ HomeAccountData& MyHomeMgr::GetOrLoadAccount(uint32 accountId)
     return insIt->second;
 }
 
-void MyHomeMgr::SaveAccount(HomeAccountData const& acc)
+void HomeMgr::SaveAccount(HomeAccountData const& acc)
 {
     std::ostringstream decorSs;
     for (size_t i = 0; i < MAX_DECOR_SLOTS; ++i)
@@ -415,7 +415,7 @@ void MyHomeMgr::SaveAccount(HomeAccountData const& acc)
     CharacterDatabase.Execute(oss.str());
 }
 
-void MyHomeMgr::SavePlot(HomePlotData const& plot)
+void HomeMgr::SavePlot(HomePlotData const& plot)
 {
     std::ostringstream oss;
     oss << "REPLACE INTO `模块_家园_农田地块` ("
@@ -430,14 +430,14 @@ void MyHomeMgr::SavePlot(HomePlotData const& plot)
     CharacterDatabase.Execute(oss.str());
 }
 
-void MyHomeMgr::DeletePlot(uint32 accountId, uint8 slotId)
+void HomeMgr::DeletePlot(uint32 accountId, uint8 slotId)
 {
     CharacterDatabase.Execute(
         "DELETE FROM `模块_家园_农田地块` WHERE `account_id` = " + std::to_string(accountId) +
         " AND `地块编号` = " + std::to_string(slotId));
 }
 
-bool MyHomeMgr::HasUnlock(HomeAccountData const& acc, UnlockCategory cat, uint8 styleId) const
+bool HomeMgr::HasUnlock(HomeAccountData const& acc, UnlockCategory cat, uint8 styleId) const
 {
     if (cat != UNLOCK_CAT_BUNDLE)
     {
@@ -448,7 +448,7 @@ bool MyHomeMgr::HasUnlock(HomeAccountData const& acc, UnlockCategory cat, uint8 
     return acc.unlocks.count(MakeUnlockKey(cat, styleId)) > 0;
 }
 
-void MyHomeMgr::AddUnlock(HomeAccountData& acc, UnlockCategory cat, uint8 styleId)
+void HomeMgr::AddUnlock(HomeAccountData& acc, UnlockCategory cat, uint8 styleId)
 {
     acc.unlocks.insert(MakeUnlockKey(cat, styleId));
     CharacterDatabase.Execute(
@@ -456,13 +456,13 @@ void MyHomeMgr::AddUnlock(HomeAccountData& acc, UnlockCategory cat, uint8 styleI
         std::to_string(acc.accountId) + ", " + std::to_string(static_cast<uint32>(cat)) + ", " + std::to_string(styleId) + ")");
 }
 
-void MyHomeMgr::SendMsg(Player* player, std::string const& msg) const
+void HomeMgr::SendMsg(Player* player, std::string const& msg) const
 {
     if (player && player->GetSession())
         ChatHandler(player->GetSession()).PSendSysMessage("|cff33ccff[南海家园]|r " + msg);
 }
 
-std::string MyHomeMgr::GetTokenItemName() const
+std::string HomeMgr::GetTokenItemName() const
 {
     if (_config.paidTokenItemId == 0)
         return "付费代币";
@@ -472,7 +472,7 @@ std::string MyHomeMgr::GetTokenItemName() const
     return "代币#" + std::to_string(_config.paidTokenItemId);
 }
 
-std::string MyHomeMgr::FormatCost(uint32 goldCost, uint32 coinCost, uint32 tokenCost) const
+std::string HomeMgr::FormatCost(uint32 goldCost, uint32 coinCost, uint32 tokenCost) const
 {
     std::ostringstream oss;
     bool first = true;
@@ -496,7 +496,7 @@ std::string MyHomeMgr::FormatCost(uint32 goldCost, uint32 coinCost, uint32 token
     return s.empty() ? "免费" : s;
 }
 
-bool MyHomeMgr::TryPay(Player* player, HomeAccountData& acc, uint32 goldCost, uint32 coinCost, uint32 tokenCost, bool usePaidToken, std::string const& reason)
+bool HomeMgr::TryPay(Player* player, HomeAccountData& acc, uint32 goldCost, uint32 coinCost, uint32 tokenCost, bool usePaidToken, std::string const& reason)
 {
     if (!player)
         return false;
@@ -515,7 +515,7 @@ bool MyHomeMgr::TryPay(Player* player, HomeAccountData& acc, uint32 goldCost, ui
         }
         player->DestroyItemCount(_config.paidTokenItemId, tokenCost, true);
         if (_config.debugLog)
-            LOG_INFO("module", "MyHome: account {} paid {} token(s) for {}", acc.accountId, tokenCost, reason);
+            LOG_INFO("module", "Home: account {} paid {} token(s) for {}", acc.accountId, tokenCost, reason);
         return true;
     }
 
@@ -536,11 +536,11 @@ bool MyHomeMgr::TryPay(Player* player, HomeAccountData& acc, uint32 goldCost, ui
     if (coinCost > 0)
         acc.coins -= coinCost;
     if (_config.debugLog)
-        LOG_INFO("module", "MyHome: account {} paid {}g + {} coins for {}", acc.accountId, goldCost, coinCost, reason);
+        LOG_INFO("module", "Home: account {} paid {}g + {} coins for {}", acc.accountId, goldCost, coinCost, reason);
     return true;
 }
 
-float MyHomeMgr::SnapToGround(Map* map, uint32 phaseMask, float x, float y, float fallbackZ) const
+float HomeMgr::SnapToGround(Map* map, uint32 phaseMask, float x, float y, float fallbackZ) const
 {
     if (!map)
         return fallbackZ;
@@ -550,7 +550,7 @@ float MyHomeMgr::SnapToGround(Map* map, uint32 phaseMask, float x, float y, floa
     return fallbackZ;
 }
 
-GameObject* MyHomeMgr::SpawnHomeGameObject(Map* map, uint32 phaseMask, uint32 entry, float x, float y, float z, float o)
+GameObject* HomeMgr::SpawnHomeGameObject(Map* map, uint32 phaseMask, uint32 entry, float x, float y, float z, float o)
 {
     if (!map || entry == 0)
         return nullptr;
@@ -558,7 +558,7 @@ GameObject* MyHomeMgr::SpawnHomeGameObject(Map* map, uint32 phaseMask, uint32 en
     GameObjectTemplate const* goinfo = sObjectMgr->GetGameObjectTemplate(entry);
     if (!goinfo)
     {
-        LOG_ERROR("module", "MyHome: gameobject_template {} not found!", entry);
+        LOG_ERROR("module", "Home: gameobject_template {} not found!", entry);
         return nullptr;
     }
 
@@ -576,14 +576,14 @@ GameObject* MyHomeMgr::SpawnHomeGameObject(Map* map, uint32 phaseMask, uint32 en
     return go;
 }
 
-Creature* MyHomeMgr::SpawnHomeCreature(Map* map, uint32 phaseMask, uint32 entry, float x, float y, float z, float o, bool isDummy)
+Creature* HomeMgr::SpawnHomeCreature(Map* map, uint32 phaseMask, uint32 entry, float x, float y, float z, float o, bool isDummy)
 {
     if (!map || entry == 0)
         return nullptr;
 
     if (!sObjectMgr->GetCreatureTemplate(entry))
     {
-        LOG_ERROR("module", "MyHome: creature_template {} not found!", entry);
+        LOG_ERROR("module", "Home: creature_template {} not found!", entry);
         return nullptr;
     }
 
@@ -602,19 +602,19 @@ Creature* MyHomeMgr::SpawnHomeCreature(Map* map, uint32 phaseMask, uint32 entry,
     return cr;
 }
 
-uint32 MyHomeMgr::GetCropGoEntry(uint8 stage) const
+uint32 HomeMgr::GetCropGoEntry(uint8 stage) const
 {
     switch (stage)
     {
-        case CROP_STAGE_PLANTED:  return GO_MYHOME_CROP_STAGE_1;
-        case CROP_STAGE_GROWING:  return GO_MYHOME_CROP_STAGE_2;
-        case CROP_STAGE_MATURE:   return GO_MYHOME_CROP_STAGE_3;
-        case CROP_STAGE_WITHERED: return GO_MYHOME_CROP_STAGE_4;
-        default: return GO_MYHOME_CROP_STAGE_1;
+        case CROP_STAGE_PLANTED:  return GO_HOME_CROP_STAGE_1;
+        case CROP_STAGE_GROWING:  return GO_HOME_CROP_STAGE_2;
+        case CROP_STAGE_MATURE:   return GO_HOME_CROP_STAGE_3;
+        case CROP_STAGE_WITHERED: return GO_HOME_CROP_STAGE_4;
+        default: return GO_HOME_CROP_STAGE_1;
     }
 }
 
-uint32 MyHomeMgr::CalcEffectiveGrowSeconds(HomePlotData const& plot, CropDef const* crop) const
+uint32 HomeMgr::CalcEffectiveGrowSeconds(HomePlotData const& plot, CropDef const* crop) const
 {
     if (!crop)
         return 3600;
@@ -626,7 +626,7 @@ uint32 MyHomeMgr::CalcEffectiveGrowSeconds(HomePlotData const& plot, CropDef con
     return static_cast<uint32>(crop->growSeconds * std::max(0.5f, factor));
 }
 
-bool MyHomeMgr::EvaluatePlotGrowth(HomePlotData& plot, time_t now) const
+bool HomeMgr::EvaluatePlotGrowth(HomePlotData& plot, time_t now) const
 {
     CropDef const* crop = FindCrop(plot.cropId);
     if (!crop)
@@ -652,7 +652,7 @@ bool MyHomeMgr::EvaluatePlotGrowth(HomePlotData& plot, time_t now) const
     return plot.growthStage != oldStage;
 }
 
-uint32 MyHomeMgr::GetPlotRemainingSeconds(HomePlotData const& plot, time_t now) const
+uint32 HomeMgr::GetPlotRemainingSeconds(HomePlotData const& plot, time_t now) const
 {
     CropDef const* crop = FindCrop(plot.cropId);
     if (!crop)
@@ -663,7 +663,7 @@ uint32 MyHomeMgr::GetPlotRemainingSeconds(HomePlotData const& plot, time_t now) 
     return static_cast<uint32>(matureAt - static_cast<uint64>(now));
 }
 
-std::string MyHomeMgr::FormatRemainingTime(uint32 seconds) const
+std::string HomeMgr::FormatRemainingTime(uint32 seconds) const
 {
     if (seconds == 0)
         return "已成熟";
@@ -677,7 +677,7 @@ std::string MyHomeMgr::FormatRemainingTime(uint32 seconds) const
     return oss.str();
 }
 
-void MyHomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
+void HomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
 {
     if (!map)
         return;
@@ -692,7 +692,7 @@ void MyHomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
     // 始终生成家园管家 NPC（未解锁时也能对话激活）
     HomePos stewardPos = GetAnchorPos("steward");
     stewardPos.z = SnapToGround(map, phaseMask, stewardPos.x, stewardPos.y, stewardPos.z);
-    if (Creature* steward = SpawnHomeCreature(map, phaseMask, NPC_MYHOME_STEWARD, stewardPos.x, stewardPos.y, stewardPos.z, stewardPos.o))
+    if (Creature* steward = SpawnHomeCreature(map, phaseMask, NPC_HOME_STEWARD, stewardPos.x, stewardPos.y, stewardPos.z, stewardPos.o))
     {
         scene.stewardGuid = steward->GetGUID();
         scene.spawnedCreatures.push_back(steward->GetGUID());
@@ -765,7 +765,7 @@ void MyHomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
         float py = farmPos.y - row * 3.8f;
         float pz = SnapToGround(map, phaseMask, px, py, farmPos.z);
 
-        if (GameObject* plotGo = SpawnHomeGameObject(map, phaseMask, GO_MYHOME_PLOT, px, py, pz, 0.0f))
+        if (GameObject* plotGo = SpawnHomeGameObject(map, phaseMask, GO_HOME_PLOT, px, py, pz, 0.0f))
         {
             scene.spawnedGos.push_back(plotGo->GetGUID());
             scene.plotGoToSlot[plotGo->GetGUID()] = slot;
@@ -861,12 +861,12 @@ void MyHomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
     {
         HomePos f1 = GetAnchorPos("ferry1");
         f1.z = SnapToGround(map, phaseMask, f1.x, f1.y, f1.z);
-        if (GameObject* go1 = SpawnHomeGameObject(map, phaseMask, GO_MYHOME_FERRY, f1.x, f1.y, f1.z, f1.o))
+        if (GameObject* go1 = SpawnHomeGameObject(map, phaseMask, GO_HOME_FERRY, f1.x, f1.y, f1.z, f1.o))
             scene.spawnedGos.push_back(go1->GetGUID());
 
         HomePos f2 = GetAnchorPos("ferry2");
         f2.z = SnapToGround(map, phaseMask, f2.x, f2.y, f2.z);
-        if (GameObject* go2 = SpawnHomeGameObject(map, phaseMask, GO_MYHOME_FERRY, f2.x, f2.y, f2.z, f2.o))
+        if (GameObject* go2 = SpawnHomeGameObject(map, phaseMask, GO_HOME_FERRY, f2.x, f2.y, f2.z, f2.o))
             scene.spawnedGos.push_back(go2->GetGUID());
 
         // 副岛赶海拾取物（每日刷新）
@@ -877,7 +877,7 @@ void MyHomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
             {
                 if (acc.dailyBeachMask & (1u << i))
                     continue;
-                uint32 entry = (i % 2 == 0) ? GO_MYHOME_BEACH_CLAM : GO_MYHOME_BEACH_BOTTLE;
+                uint32 entry = (i % 2 == 0) ? GO_HOME_BEACH_CLAM : GO_HOME_BEACH_BOTTLE;
                 float bx = bp.x + i * 5.0f;
                 float by = bp.y + (i == 1 ? 3.5f : -1.5f);
                 float bz = SnapToGround(map, phaseMask, bx, by, bp.z);
@@ -901,7 +901,7 @@ void MyHomeMgr::SpawnHomeScene(uint32 ownerAccountId, Map* map)
     }
 }
 
-void MyHomeMgr::DespawnHomeScene(uint32 ownerAccountId, Map* map)
+void HomeMgr::DespawnHomeScene(uint32 ownerAccountId, Map* map)
 {
     auto it = _activeScenes.find(ownerAccountId);
     if (it == _activeScenes.end())
@@ -928,7 +928,7 @@ void MyHomeMgr::DespawnHomeScene(uint32 ownerAccountId, Map* map)
     _activeScenes.erase(it);
 }
 
-void MyHomeMgr::RefreshHomeScene(uint32 ownerAccountId, Map* map)
+void HomeMgr::RefreshHomeScene(uint32 ownerAccountId, Map* map)
 {
     auto it = _activeScenes.find(ownerAccountId);
     if (it == _activeScenes.end() || !map)
@@ -940,7 +940,7 @@ void MyHomeMgr::RefreshHomeScene(uint32 ownerAccountId, Map* map)
     _activeScenes[ownerAccountId].visitors = std::move(savedVisitors);
 }
 
-void MyHomeMgr::RefreshAllActiveScenes()
+void HomeMgr::RefreshAllActiveScenes()
 {
     Map* map = sMapMgr->FindBaseMap(_config.mapId);
     if (!map)
@@ -955,7 +955,7 @@ void MyHomeMgr::RefreshAllActiveScenes()
         RefreshHomeScene(id, map);
 }
 
-void MyHomeMgr::HandlePlayerEnterHome(Player* player)
+void HomeMgr::HandlePlayerEnterHome(Player* player)
 {
     if (!player || !_config.enable)
         return;
@@ -969,7 +969,7 @@ void MyHomeMgr::HandlePlayerEnterHome(Player* player)
     // GM 开启 .gm on 且未指定 visit 时保持通配相位以便全局巡检
     if (player->IsGameMaster() && !isVisiting)
     {
-        SendMsg(player, "你处于 GM 全局巡检模式；如需单独进入某人家园，请使用 .myhome visit <玩家名>。");
+        SendMsg(player, "你处于 GM 全局巡检模式；如需单独进入某人家园，请使用 .home visit <玩家名>。");
         return;
     }
 
@@ -1020,7 +1020,7 @@ void MyHomeMgr::HandlePlayerEnterHome(Player* player)
     }
 }
 
-void MyHomeMgr::HandlePlayerLeaveHome(Player* player, bool isLogout)
+void HomeMgr::HandlePlayerLeaveHome(Player* player, bool isLogout)
 {
     if (!player)
         return;
@@ -1057,19 +1057,19 @@ void MyHomeMgr::HandlePlayerLeaveHome(Player* player, bool isLogout)
     }
 }
 
-uint32 MyHomeMgr::GetPlayerActiveOwner(ObjectGuid playerGuid) const
+uint32 HomeMgr::GetPlayerActiveOwner(ObjectGuid playerGuid) const
 {
     auto it = _playerActiveOwner.find(playerGuid);
     return it != _playerActiveOwner.end() ? it->second : 0;
 }
 
-ActiveHomeScene* MyHomeMgr::GetActiveScene(uint32 ownerAccountId)
+ActiveHomeScene* HomeMgr::GetActiveScene(uint32 ownerAccountId)
 {
     auto it = _activeScenes.find(ownerAccountId);
     return it != _activeScenes.end() ? &it->second : nullptr;
 }
 
-bool MyHomeMgr::FindPlotByGameObject(ObjectGuid goGuid, uint32& outOwnerAccountId, uint8& outSlotId) const
+bool HomeMgr::FindPlotByGameObject(ObjectGuid goGuid, uint32& outOwnerAccountId, uint8& outSlotId) const
 {
     for (auto const& [ownerId, scene] : _activeScenes)
     {
@@ -1084,7 +1084,7 @@ bool MyHomeMgr::FindPlotByGameObject(ObjectGuid goGuid, uint32& outOwnerAccountI
     return false;
 }
 
-bool MyHomeMgr::FindBeachNodeByGameObject(ObjectGuid goGuid, uint32& outOwnerAccountId, uint8& outIdx) const
+bool HomeMgr::FindBeachNodeByGameObject(ObjectGuid goGuid, uint32& outOwnerAccountId, uint8& outIdx) const
 {
     for (auto const& [ownerId, scene] : _activeScenes)
     {
@@ -1099,7 +1099,7 @@ bool MyHomeMgr::FindBeachNodeByGameObject(ObjectGuid goGuid, uint32& outOwnerAcc
     return false;
 }
 
-bool MyHomeMgr::FindPastureByCreature(ObjectGuid crGuid, uint32& outOwnerAccountId, uint8& outIdx) const
+bool HomeMgr::FindPastureByCreature(ObjectGuid crGuid, uint32& outOwnerAccountId, uint8& outIdx) const
 {
     for (auto const& [ownerId, scene] : _activeScenes)
     {
@@ -1114,17 +1114,17 @@ bool MyHomeMgr::FindPastureByCreature(ObjectGuid crGuid, uint32& outOwnerAccount
     return false;
 }
 
-void MyHomeMgr::SetVisitingOwner(ObjectGuid playerGuid, uint32 ownerAccountId)
+void HomeMgr::SetVisitingOwner(ObjectGuid playerGuid, uint32 ownerAccountId)
 {
     _visitingOwner[playerGuid] = ownerAccountId;
 }
 
-void MyHomeMgr::ClearVisitingOwner(ObjectGuid playerGuid)
+void HomeMgr::ClearVisitingOwner(ObjectGuid playerGuid)
 {
     _visitingOwner.erase(playerGuid);
 }
 
-bool MyHomeMgr::TeleportToHome(Player* player, uint32 targetOwnerAccountId, bool toSubIsland)
+bool HomeMgr::TeleportToHome(Player* player, uint32 targetOwnerAccountId, bool toSubIsland)
 {
     if (!player || !_config.enable)
         return false;
@@ -1159,7 +1159,7 @@ bool MyHomeMgr::TeleportToHome(Player* player, uint32 targetOwnerAccountId, bool
     return true;
 }
 
-bool MyHomeMgr::LeaveToHomebind(Player* player)
+bool HomeMgr::LeaveToHomebind(Player* player)
 {
     if (!player)
         return false;
@@ -1172,7 +1172,7 @@ bool MyHomeMgr::LeaveToHomebind(Player* player)
     return player->TeleportTo(player->m_homebindMapId, player->m_homebindX, player->m_homebindY, player->m_homebindZ, player->GetOrientation());
 }
 
-bool MyHomeMgr::TryUnlockHome(Player* player, bool usePaidToken)
+bool HomeMgr::TryUnlockHome(Player* player, bool usePaidToken)
 {
     if (!player)
         return false;
@@ -1202,7 +1202,7 @@ bool MyHomeMgr::TryUnlockHome(Player* player, bool usePaidToken)
     return true;
 }
 
-bool MyHomeMgr::TryUpgradeHomeLevel(Player* player)
+bool HomeMgr::TryUpgradeHomeLevel(Player* player)
 {
     if (!player)
         return false;
@@ -1237,7 +1237,7 @@ bool MyHomeMgr::TryUpgradeHomeLevel(Player* player)
     return true;
 }
 
-void MyHomeMgr::RefreshPlotCropVisual(uint32 ownerAccountId, uint8 slotId, Map* map)
+void HomeMgr::RefreshPlotCropVisual(uint32 ownerAccountId, uint8 slotId, Map* map)
 {
     ActiveHomeScene* scene = GetActiveScene(ownerAccountId);
     if (!scene || !map)
@@ -1279,7 +1279,7 @@ void MyHomeMgr::RefreshPlotCropVisual(uint32 ownerAccountId, uint8 slotId, Map* 
     }
 }
 
-bool MyHomeMgr::PlantCrop(Player* player, uint8 slotId, uint8 cropId)
+bool HomeMgr::PlantCrop(Player* player, uint8 slotId, uint8 cropId)
 {
     if (!player)
         return false;
@@ -1324,7 +1324,7 @@ bool MyHomeMgr::PlantCrop(Player* player, uint8 slotId, uint8 cropId)
     return true;
 }
 
-bool MyHomeMgr::WaterPlot(Player* player, uint32 ownerAccountId, uint8 slotId)
+bool HomeMgr::WaterPlot(Player* player, uint32 ownerAccountId, uint8 slotId)
 {
     if (!player)
         return false;
@@ -1392,7 +1392,7 @@ bool MyHomeMgr::WaterPlot(Player* player, uint32 ownerAccountId, uint8 slotId)
     }
 }
 
-bool MyHomeMgr::HarvestPlot(Player* player, uint8 slotId)
+bool HomeMgr::HarvestPlot(Player* player, uint8 slotId)
 {
     if (!player)
         return false;
@@ -1432,7 +1432,7 @@ bool MyHomeMgr::HarvestPlot(Player* player, uint8 slotId)
     return true;
 }
 
-bool MyHomeMgr::ClearWitheredPlot(Player* player, uint8 slotId)
+bool HomeMgr::ClearWitheredPlot(Player* player, uint8 slotId)
 {
     if (!player)
         return false;
@@ -1450,7 +1450,7 @@ bool MyHomeMgr::ClearWitheredPlot(Player* player, uint8 slotId)
     return true;
 }
 
-uint32 MyHomeMgr::WaterAllPlots(Player* player)
+uint32 HomeMgr::WaterAllPlots(Player* player)
 {
     if (!player)
         return 0;
@@ -1477,7 +1477,7 @@ uint32 MyHomeMgr::WaterAllPlots(Player* player)
     return count;
 }
 
-uint32 MyHomeMgr::HarvestAllPlots(Player* player)
+uint32 HomeMgr::HarvestAllPlots(Player* player)
 {
     if (!player)
         return 0;
@@ -1505,7 +1505,7 @@ uint32 MyHomeMgr::HarvestAllPlots(Player* player)
     return static_cast<uint32>(matureSlots.size());
 }
 
-bool MyHomeMgr::UnlockAndApplyStyle(Player* player, UnlockCategory cat, uint8 styleId, uint8 slotIdx, bool usePaidToken)
+bool HomeMgr::UnlockAndApplyStyle(Player* player, UnlockCategory cat, uint8 styleId, uint8 slotIdx, bool usePaidToken)
 {
     if (!player)
         return false;
@@ -1536,7 +1536,7 @@ bool MyHomeMgr::UnlockAndApplyStyle(Player* player, UnlockCategory cat, uint8 st
     return true;
 }
 
-bool MyHomeMgr::ClearDecorSlot(Player* player, uint8 slotIdx)
+bool HomeMgr::ClearDecorSlot(Player* player, uint8 slotIdx)
 {
     if (!player || slotIdx >= MAX_DECOR_SLOTS)
         return false;
@@ -1550,7 +1550,7 @@ bool MyHomeMgr::ClearDecorSlot(Player* player, uint8 slotIdx)
     return true;
 }
 
-bool MyHomeMgr::ApplyThemeBundle(Player* player, uint8 bundleId, bool usePaidToken)
+bool HomeMgr::ApplyThemeBundle(Player* player, uint8 bundleId, bool usePaidToken)
 {
     if (!player)
         return false;
@@ -1583,7 +1583,7 @@ bool MyHomeMgr::ApplyThemeBundle(Player* player, uint8 bundleId, bool usePaidTok
     return true;
 }
 
-void MyHomeMgr::SpawnCompanionPet(Player* player, HomeAccountData const& acc)
+void HomeMgr::SpawnCompanionPet(Player* player, HomeAccountData const& acc)
 {
     if (!player || acc.companionEntry == 0)
         return;
@@ -1602,7 +1602,7 @@ void MyHomeMgr::SpawnCompanionPet(Player* player, HomeAccountData const& acc)
     }
 }
 
-void MyHomeMgr::DespawnCompanionPet(Player* player)
+void HomeMgr::DespawnCompanionPet(Player* player)
 {
     if (!player)
         return;
@@ -1618,7 +1618,7 @@ void MyHomeMgr::DespawnCompanionPet(Player* player)
     _companionGuids.erase(it);
 }
 
-bool MyHomeMgr::SetCompanionEntry(Player* player, uint32 entry, std::string const& name)
+bool HomeMgr::SetCompanionEntry(Player* player, uint32 entry, std::string const& name)
 {
     if (!player)
         return false;
@@ -1632,7 +1632,7 @@ bool MyHomeMgr::SetCompanionEntry(Player* player, uint32 entry, std::string cons
     return true;
 }
 
-bool MyHomeMgr::FeedCompanionPet(Player* player)
+bool HomeMgr::FeedCompanionPet(Player* player)
 {
     if (!player)
         return false;
@@ -1657,7 +1657,7 @@ bool MyHomeMgr::FeedCompanionPet(Player* player)
     return true;
 }
 
-bool MyHomeMgr::FeedPastureAnimal(Player* player, uint8 idx)
+bool HomeMgr::FeedPastureAnimal(Player* player, uint8 idx)
 {
     if (!player || idx >= MAX_PASTURE_ANIMALS)
         return false;
@@ -1680,7 +1680,7 @@ bool MyHomeMgr::FeedPastureAnimal(Player* player, uint8 idx)
     return true;
 }
 
-bool MyHomeMgr::SetShowcaseEntry(Player* player, uint8 slotIdx, uint32 entry, std::string const& name)
+bool HomeMgr::SetShowcaseEntry(Player* player, uint8 slotIdx, uint32 entry, std::string const& name)
 {
     if (!player || slotIdx >= MAX_SHOWCASE_SLOTS)
         return false;
@@ -1700,7 +1700,7 @@ bool MyHomeMgr::SetShowcaseEntry(Player* player, uint8 slotIdx, uint32 entry, st
     return true;
 }
 
-void MyHomeMgr::ScanPlayerMounts(Player* player, std::vector<std::pair<uint32, std::string>>& outList) const
+void HomeMgr::ScanPlayerMounts(Player* player, std::vector<std::pair<uint32, std::string>>& outList) const
 {
     outList.clear();
     if (!player)
@@ -1730,7 +1730,7 @@ void MyHomeMgr::ScanPlayerMounts(Player* player, std::vector<std::pair<uint32, s
     }
 }
 
-void MyHomeMgr::ScanPlayerCompanions(Player* player, std::vector<std::pair<uint32, std::string>>& outList) const
+void HomeMgr::ScanPlayerCompanions(Player* player, std::vector<std::pair<uint32, std::string>>& outList) const
 {
     outList.clear();
     if (!player)
@@ -1764,7 +1764,7 @@ void MyHomeMgr::ScanPlayerCompanions(Player* player, std::vector<std::pair<uint3
     }
 }
 
-bool MyHomeMgr::LootBeachNode(Player* player, uint8 idx, GameObject* go)
+bool HomeMgr::LootBeachNode(Player* player, uint8 idx, GameObject* go)
 {
     if (!player || idx >= MAX_BEACH_NODES)
         return false;
@@ -1796,7 +1796,7 @@ bool MyHomeMgr::LootBeachNode(Player* player, uint8 idx, GameObject* go)
     return true;
 }
 
-void MyHomeMgr::ApplyWeather(Player* player, uint32 weatherId)
+void HomeMgr::ApplyWeather(Player* player, uint32 weatherId)
 {
     if (!player)
         return;
@@ -1810,7 +1810,7 @@ void MyHomeMgr::ApplyWeather(Player* player, uint32 weatherId)
     player->SendDirectMessage(pkt.Write());
 }
 
-void MyHomeMgr::ApplyMusic(Player* player, uint32 musicId)
+void HomeMgr::ApplyMusic(Player* player, uint32 musicId)
 {
     if (!player)
         return;
@@ -1818,7 +1818,7 @@ void MyHomeMgr::ApplyMusic(Player* player, uint32 musicId)
         player->PlayDirectMusic(musicId, player);
 }
 
-bool MyHomeMgr::ClaimDailyTaskReward(Player* player)
+bool HomeMgr::ClaimDailyTaskReward(Player* player)
 {
     if (!player)
         return false;
@@ -1845,7 +1845,7 @@ bool MyHomeMgr::ClaimDailyTaskReward(Player* player)
     return true;
 }
 
-void MyHomeMgr::ClearAllRuntimeCaches()
+void HomeMgr::ClearAllRuntimeCaches()
 {
     _accounts.clear();
     _activeScenes.clear();
