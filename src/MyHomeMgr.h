@@ -2,6 +2,7 @@
 #define MOD_MYHOME_MGR_H
 
 #include "MyHomeDef.h"
+#include "Object.h"
 #include <utility>
 
 class Creature;

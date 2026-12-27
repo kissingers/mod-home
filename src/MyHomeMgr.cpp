@@ -5,6 +5,7 @@
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameObject.h"
+#include "ItemTemplate.h"
 #include "Log.h"
 #include "Map.h"
 #include "MapMgr.h"
@@ -21,6 +22,7 @@
 #include "WorldSession.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <sstream>
 
 using namespace MyHome;
@@ -457,7 +459,7 @@ void MyHomeMgr::AddUnlock(HomeAccountData& acc, UnlockCategory cat, uint8 styleI
 void MyHomeMgr::SendMsg(Player* player, std::string const& msg) const
 {
     if (player && player->GetSession())
-        ChatHandler(player->GetSession()).PSendSysMessage("|cff33ccff[南海家园]|r %s", msg.c_str());
+        ChatHandler(player->GetSession()).PSendSysMessage("|cff33ccff[南海家园]|r " + msg);
 }
 
 std::string MyHomeMgr::GetTokenItemName() const
@@ -517,7 +519,7 @@ bool MyHomeMgr::TryPay(Player* player, HomeAccountData& acc, uint32 goldCost, ui
         return true;
     }
 
-    uint64 copperCost = static_cast<uint64>(goldCost) * COPPER_PER_GOLD;
+    uint32 copperCost = (goldCost > 200000U) ? (200000U * COPPER_PER_GOLD) : (goldCost * COPPER_PER_GOLD);
     if (copperCost > 0 && !player->HasEnoughMoney(copperCost))
     {
         SendMsg(player, "金币不足（需要 " + std::to_string(goldCost) + " 金）。");
